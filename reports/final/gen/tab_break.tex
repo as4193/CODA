@@ -1,0 +1,20 @@
+\begin{table}[t]
+\centering
+\caption{Inherited threshold (B1), block split, $\alpha=0.05$: excess false-alarm rate in pp (share of runs above $\delta$, \%). AUC is the SMD mean; the FP32 model has 0.818.}
+\label{tab:break}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Back end & SMD & SMAP & MSL & AUC\\
+\midrule
+TFLite INT8 per-channel & $+0.1$ (2) & $+2.8$ (9) & $+1.5$ (6) & 0.817\\
+TFLite INT8 per-tensor & $+0.2$ (4) & $+3.3$ (7) & $+1.7$ (7) & 0.817\\
+TFLite W4A8 & $+41.6$ (90) & $+7.8$ (35) & $+6.4$ (28) & 0.801\\
+ONNX RT INT8 per-channel & $+0.2$ (4) & $+4.9$ (12) & $+0.5$ (7) & 0.817\\
+ONNX RT INT8 per-tensor & $+0.3$ (8) & $+4.3$ (10) & $+2.1$ (9) & 0.817\\
+ESP-DL ESP32-S3 & $+3.3$ (41) & $+15.1$ (30) & $+7.1$ (21) & 0.816\\
+ESP-DL ESP32-P4 & $+3.3$ (40) & $+15.4$ (31) & $+9.5$ (27) & 0.816\\
+\bottomrule
+\end{tabular}
+\end{table}

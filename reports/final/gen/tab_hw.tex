@@ -1,0 +1,17 @@
+\begin{table}[t]
+\centering
+\caption{Hardware targets. Identical: probe scores equal to the host reference bit for bit. Flash and working memory in KB. Work: millions of executed instructions per inference (emulated, not latency).}
+\label{tab:hw}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}L{3.6cm}rrrr@{}}
+\toprule
+Target & Identical & Flash & Mem. & Work\\
+\midrule
+QEMU Cortex-M33, TFLM + CMSIS-NN & 4500/4500 & 183 & 14.9 & 1.52\\
+QEMU ESP32-S3, TFLM + ESP-NN & 4500/4500 & 393 & 16.0 & 10.05\\
+QEMU ESP32-S3, ESP-DL & 1500/1500 & 1244 & 49.9 & 0.36\\
+Pico~2~W (real board), TFLM + CMSIS-NN & \tbd & \tbd & \tbd & \tbd\\
+\bottomrule
+\end{tabular}
+\end{table}

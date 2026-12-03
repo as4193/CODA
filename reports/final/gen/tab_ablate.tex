@@ -1,0 +1,24 @@
+\begin{table}[t]
+\centering
+\caption{Other detectors, settings and datasets ($\alpha=0.05$, block split, in-domain probes). B1: mean excess in pp. CODA: largest mean excess over the back ends (largest share of draws above $\delta$, \%).}
+\label{tab:ablate}
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+ & \multicolumn{3}{c}{B1} & CODA\\ \cmidrule(lr){2-4}
+Configuration & INT8 & W4A8 & ESP-DL & worst\\
+\midrule
+Conv AE (default), SMD & $+0.1$ & $+41.6$ & $+3.3$ & $-0.3$ (2)\\
+Dense AE, SMD & $+0.0$ & $+20.6$ & $+4.1$ & $-0.2$ (4)\\
+GRU AE, SMD & $+1.2$ & $+19.1$ & -- & $-0.9$ (1)\\
+LSTM AE, SMD & $+10.2$ & $+31.0$ & -- & $-2.2$ (2)\\
+Conv AE, window 32 & $+0.1$ & $+47.8$ & $+3.0$ & $-0.5$ (3)\\
+Conv AE, window 128 & $+0.2$ & $+46.7$ & $+4.2$ & $-0.2$ (3)\\
+Conv AE, width 16 & $+0.1$ & $+29.3$ & $+3.0$ & $-0.3$ (3)\\
+Conv AE, width 64 & $+0.2$ & $+47.4$ & $+4.8$ & $-0.3$ (2)\\
+Conv AE, SMAP & $+2.8$ & $+7.8$ & $+15.1$ & $-0.9$ (6)\\
+Conv AE, MSL & $+1.5$ & $+6.4$ & $+7.1$ & $-1.2$ (6)\\
+\bottomrule
+\end{tabular}
+\end{table}
