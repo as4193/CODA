@@ -21,6 +21,8 @@ order; the defaults reproduce the paths and scores above):
   --width W           layer width of the model (conv bottleneck = W / 4)              _width<W>
 Each file also stores n_params and bytes_<back end> (deployed model size).
 Results go to results/ of this checkout, or to $CODA_RESULTS / --results if given.
+TensorFlow always runs with 3 intra-op threads here: training is bit-reproducible only for a
+fixed thread count (before, one-worker runs used TensorFlow's default count).
 
 Usage: python experiments/cache_scores.py [--dataset smd|smap|msl] [--machines ...] [--seeds ...]
        [--worker i --workers n]   (--machines takes SMD names or channel ids, e.g. A-1)
@@ -45,6 +47,17 @@ from coda.runtimes import build as build_runtime, runtimes_for  # noqa: E402
 N_REPRESENTATIVE = 500
 N_POOL = 2000
 RESULTS = Path(os.environ.get("CODA_RESULTS") or ROOT / "results")
+TF_THREADS = 3  # trained weights are bit-reproducible only for a fixed intra-op thread count
+
+
+def fix_threads():
+    """Pin TensorFlow to TF_THREADS intra-op threads, whatever --workers is.
+
+    Must run before the first TensorFlow op; TensorFlow raises RuntimeError if it is too late.
+    """
+    import tensorflow as tf
+    if tf.config.threading.get_intra_op_parallelism_threads() != TF_THREADS:
+        tf.config.threading.set_intra_op_parallelism_threads(TF_THREADS)
 
 
 def synth_windows(fit: np.ndarray, n: int, rng, phi: float = 0.9, lo=0, hi=1) -> np.ndarray:
@@ -76,6 +89,7 @@ def folder(dataset: str, protocol: str, score: str = "all", model: str = "conv",
 def run(machine: str, seed: int, out: Path, protocol: str, score: str = "all", model_kind: str = "conv",
         window: int = 64, width: int = 32):
     """`machine`: an entity as in coda.data (SMD machine name or "smap/A-1")."""
+    fix_threads()
     t0 = time.time()
     ds, name = split_entity(machine)
     if score == "telemetry" and ds == "smd":
@@ -127,9 +141,7 @@ def main():
     args = ap.parse_args()
     if args.score == "telemetry" and args.dataset == "smd":
         ap.error("--score telemetry is for smap/msl (SMD has no telemetry channel)")
-    if args.workers > 1:
-        import tensorflow as tf
-        tf.config.threading.set_intra_op_parallelism_threads(3)
+    fix_threads()  # always, also with one worker: the thread count changes the trained weights
     out = args.results / folder(args.dataset, args.protocol, args.score, args.model, args.window, args.width)
     out.mkdir(parents=True, exist_ok=True)
     pre = "" if args.dataset == "smd" else f"{args.dataset}/"

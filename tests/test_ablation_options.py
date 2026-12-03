@@ -116,16 +116,24 @@ def test_int8_and_runtime_scorers_use_channels():
     assert runtimes_for("lstm") == () and runtimes_for("gru") == ()
 
 
+def test_threads_pinned_in_fresh_process():
+    """cache_scores.fix_threads pins 3 intra-op threads when called before any TensorFlow op."""
+    code = ("import sys; sys.path.insert(0, sys.argv[1]); import cache_scores as cs, tensorflow as tf; "
+            "cs.fix_threads(); cs.fix_threads(); print(tf.config.threading.get_intra_op_parallelism_threads())")
+    out = subprocess.run([sys.executable, "-c", code, str(ROOT / "experiments")], check=True, capture_output=True,
+                         text=True)
+    assert out.stdout.strip().splitlines()[-1] == "3"
+
+
 @pytest.mark.skipif(not (HAVE_SMD and REF.exists()),
                     reason="needs SMD and the reference cache results/scores_blocks/machine-3-11_seed0.npz")
 def test_default_smd_scores_identical(tmp_path):
-    # Fresh process through the CLI with --workers 2, as the reference was made: any --workers > 1
-    # sets 3 TensorFlow intra-op threads, and trained weights depend on that thread count
-    # (with TF's default count the unmodified code differs from the reference too, FP32
-    # scores by about 0.2 %). Shard 0 of 2 holds the single job.
+    # Fresh process through the CLI with one worker. Trained weights depend on TensorFlow's
+    # intra-op thread count: the reference was made with 3 threads (--workers 3), and
+    # cache_scores.py now pins 3 threads for any --workers. (Before, a one-worker run used
+    # TensorFlow's default count and its FP32 scores differed from the reference by about 0.2 %.)
     subprocess.run([sys.executable, str(ROOT / "experiments" / "cache_scores.py"), "--machines", "machine-3-11",
-                    "--seeds", "0", "--results", str(tmp_path), "--workers", "2", "--worker", "0"],
-                   check=True, capture_output=True)
+                    "--seeds", "0", "--results", str(tmp_path)], check=True, capture_output=True)
     new, ref = np.load(tmp_path / "scores_blocks" / "machine-3-11_seed0.npz"), np.load(REF)
     assert len(ref.files) == 42  # labels + other_machine + (fp32 + 7 back ends) x 5 score arrays
     for k in ref.files:
