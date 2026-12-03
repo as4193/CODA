@@ -60,6 +60,11 @@ See docs/literature_notes.md for related work, the gap, and the novelty check.
   14. NASA results (docs/results_e3_nasa.txt): SMAP B1 +3.9 pp even at INT8, +9.5 W4A8, +11.2 ESP-DL; CODA mean excess < 0, >delta in 3-4% runs. MSL CODA >delta in 7-18% (small pools).
   Next (Report 2, Week 12-13): buy boards and run on hardware; telemetry-only NASA score; block-level probe quantile; baseline B4 (Bysani realignment); PAC rank for per-device guarantee.
 
+  15. Dec 3 E4 (experiments/e4_methods.py, docs/results_e4.txt): budget-matched comparison + realignment baselines + small m.
+      In-domain probes: B2m, Affine realignment, CODA-conv, CODA-J all reach ~0 mean excess with B2-level recall; CODA (union) is conservative (-7 pp recall at 4-bit) but the only one with <=2% of runs over delta (B2 itself: 12-33%, so "xviol" mostly reflects cal/test noise).
+      SYNTHETIC probes (no private data): only CODA (union) keeps mean excess <= delta on all back ends (w4a8 -2.2 pp); Affine +19.3, MeanShift +8.5, CODA-conv +2.0 fail. Other-machine probes: everything fails at 4-bit (CODA +11.5).
+      Small m: B2m works from m>=20 at alpha=.05; CODA-conv does not beat it there. => Paper framing: (1) measurement study, (2) guaranteed corrections (CODA union: distribution-free + drift-robust + works with synthetic probes; CODA-J: paired, B2-level recall), (3) guidance on which fix to use when.
+
 ## Deadlines (professor's announcement, seen Dec 3, 2026)
 - Final presentation: Thu Dec 10, 2026, 4-6 PM. Final report (6-8 page IEEE paper): Tue Dec 15, 2026.
 - Progress reports are skipped: the professor only cares about the final paper and final presentation now.
