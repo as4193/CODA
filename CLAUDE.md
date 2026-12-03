@@ -69,6 +69,8 @@ See docs/literature_notes.md for related work, the gap, and the novelty check.
       Real Pico 2 W run still to do: firmware/flash.sh pico2, board_probe.py for 9 combos, then firmware/emu/compare_targets.py pico2 qemu-cortex-m33.
       Training is bit-reproducible only for a fixed TF intra-op thread count (3). cache_scores.py must always set 3 threads; scores_blocks/machine-1-1_seed0.npz (and maybe the 6 NASA smoke files) were made with default threads and should be regenerated before final numbers.
 
+  17. Dec 3 B3 ONLINE baseline (experiments/e5_online.py, docs/results_online.md; SMD time protocol, 140 runs, alpha .05): label-free streaming quantile / ACI on the device's own scores cuts FAR from 37% (host under drift) to 4-13% and absorbs quantization without probes (w4a8 5-6% vs 78% for B1), BUT window recall falls from 71% to 33-43% (quantile/tracker) or 7-16% (ACI): the threshold rises during long anomalies (recall 58% in first 64 windows of an anomaly, 8.5% after 200). No guarantee relative to host (exceeds host FAR + delta in 9-28% of runs vs 0-1.4% for CODA). Combination max(CODA threshold, sliding quantile) keeps CODA's bound and has best precision.
+
 ## Deadlines (professor's announcement, seen Dec 3, 2026)
 - Final presentation: Thu Dec 10, 2026, 4-6 PM. Final report (6-8 page IEEE paper): Tue Dec 15, 2026.
 - Progress reports are skipped: the professor only cares about the final paper and final presentation now.
