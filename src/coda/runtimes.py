@@ -10,7 +10,16 @@ TFLite / TFLM / CMSIS-NN / ESP-NN are (designed to be) bit-identical, so they co
                 Scores come from esp-ppq's simulator (TorchExecutor), not from the chip.
   espdl-p4      same for ESP32-P4: 32-bit bias, round-half-even.
 Every scorer returns reconstruction MSE of the dequantized output vs the float input,
-exactly like coda.model.score_from_recon.
+exactly like coda.model.score_from_recon (same `channels` option).
+
+Model coverage (runtimes_for): conv and dense autoencoders run on all four. The unrolled
+recurrent autoencoders (lstm, gru) are cached on none of them:
+  ONNX Runtime  static quantization keeps Tanh (and Sub for GRU) in float32, because the CPU
+                provider has no integer kernel for them: a mixed model, not full integer.
+  ESP-DL        export needs batch 1 and onnxsim folds the batch-1 transposes into Reshapes,
+                so the simulator runs one window at a time: more than an hour per cached
+                run and target.
+Numbers: experiments/probe_recurrent_backends.py, docs/results_ablations.md.
 """
 import contextlib
 import io
@@ -28,18 +37,27 @@ RUNTIMES = ("ort-int8-pc", "ort-int8-pt", "espdl-s3", "espdl-p4")
 THREADS = 3
 
 
-class Scorer:
-    """Callable windows (N, L, F) float32 -> scores (N,); `model_bytes` = deployed model size."""
+def runtimes_for(model_kind: str) -> tuple:
+    """Runtimes that run `model_kind` (coda.model.MODELS) as a full-integer model."""
+    return RUNTIMES if model_kind in ("conv", "dense") else ()
 
-    def __init__(self, predict, model_bytes: int, batch: int = 1024):
+
+class Scorer:
+    """Callable windows (N, L, F) float32 -> scores (N,); `model_bytes` = deployed model size.
+
+    channels: as in coda.model.score_from_recon (None = all channels).
+    """
+
+    def __init__(self, predict, model_bytes: int, batch: int = 1024, channels=None):
         self._predict, self.model_bytes, self.batch = predict, model_bytes, batch
+        self.channels = channels
 
     def recon(self, x: np.ndarray) -> np.ndarray:
         x = np.ascontiguousarray(x, dtype=np.float32)
         return np.concatenate([self._predict(x[i:i + self.batch]) for i in range(0, len(x), self.batch)])
 
     def __call__(self, x: np.ndarray) -> np.ndarray:
-        return score_from_recon(x, self.recon(x))
+        return score_from_recon(x, self.recon(x), self.channels)
 
 
 def to_onnx(model: tf.keras.Model, batch=None, opset: int = 17):
@@ -109,22 +127,43 @@ def espdl(model: tf.keras.Model, representative: np.ndarray, target: str = "esp3
                 input_shape=[1] + list(representative.shape[1:]), target=target,
                 quant_type=quant_type, error_report=False, verbose=0)
         nbytes = f_espdl.stat().st_size
+    # The exported graph has batch 1. Reshape targets that start with 1 (Flatten / Reshape of
+    # the dense model) would reject a batch in the simulator, so their batch dimension is set
+    # to -1 here, after export. The conv model has no Reshape, so nothing changes for it.
+    patched = 0
+    for op in graph.operations.values():
+        if op.type == "Reshape" and op.inputs[1].is_parameter and int(op.inputs[1].value[0]) == 1:
+            shape = op.inputs[1].value.clone()
+            shape[0] = -1
+            op.inputs[1].value = shape
+            patched += 1
     ex = TorchExecutor(graph, device="cpu")
 
     def predict(x):
         with torch.no_grad():
             return ex.forward(torch.from_numpy(x))[0].numpy()
 
-    return Scorer(predict, nbytes, batch=512)
+    batch = 512
+    if patched:  # the batched simulator must agree with one window at a time; else go one by one
+        x = np.ascontiguousarray(representative[:4], dtype=np.float32)
+        try:
+            ok = np.array_equal(predict(x), np.concatenate([predict(x[i:i + 1]) for i in range(len(x))]))
+        except Exception:  # noqa: BLE001  (e.g. unrolled recurrent graphs: batch-1 transposes)
+            ok = False
+        batch = 512 if ok else 1
+    return Scorer(predict, nbytes, batch=batch)
 
 
-def build(name: str, model: tf.keras.Model, representative: np.ndarray) -> Scorer:
+def build(name: str, model: tf.keras.Model, representative: np.ndarray, channels=None) -> Scorer:
     if name == "ort-int8-pc":
-        return ort_int8(model, representative, per_channel=True)
-    if name == "ort-int8-pt":
-        return ort_int8(model, representative, per_channel=False)
-    if name == "espdl-s3":
-        return espdl(model, representative, target="esp32s3")
-    if name == "espdl-p4":
-        return espdl(model, representative, target="esp32p4")
-    raise ValueError(name)
+        scorer = ort_int8(model, representative, per_channel=True)
+    elif name == "ort-int8-pt":
+        scorer = ort_int8(model, representative, per_channel=False)
+    elif name == "espdl-s3":
+        scorer = espdl(model, representative, target="esp32s3")
+    elif name == "espdl-p4":
+        scorer = espdl(model, representative, target="esp32p4")
+    else:
+        raise ValueError(name)
+    scorer.channels = channels
+    return scorer
