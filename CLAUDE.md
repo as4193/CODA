@@ -65,6 +65,10 @@ See docs/literature_notes.md for related work, the gap, and the novelty check.
       SYNTHETIC probes (no private data): only CODA (union) keeps mean excess <= delta on all back ends (w4a8 -2.2 pp); Affine +19.3, MeanShift +8.5, CODA-conv +2.0 fail. Other-machine probes: everything fails at 4-bit (CODA +11.5).
       Small m: B2m works from m>=20 at alpha=.05; CODA-conv does not beat it there. => Paper framing: (1) measurement study, (2) guaranteed corrections (CODA union: distribution-free + drift-robust + works with synthetic probes; CODA-J: paired, B2-level recall), (3) guidance on which fix to use when.
 
+  16. Dec 3 EMULATION (docs/emulation.md, firmware/emu/, results/boards/): real firmware under QEMU. Cortex-M33 (mps2-an505; object code identical to the Pico 2 build, CMSIS-NN DSP kernels): 4500/4500 scores bit-identical to host TFLite. ESP32-S3 (Espressif QEMU, TFLM + ESP-NN with PIE kernels): 4500/4500 bit-identical. ESP-DL 3.3.15 on emulated ESP32-S3: bit-identical to esp-ppq simulator when simulated one window at a time (cached espdl scores were batch-simulated; differences <= 5.7e-6, q changes <= 2%). Instruction counts per inference (NOT latency): M33 ~1.52M, ESP32-S3 TFLM ~10.05M, ESP-DL ~0.37M.
+      Real Pico 2 W run still to do: firmware/flash.sh pico2, board_probe.py for 9 combos, then firmware/emu/compare_targets.py pico2 qemu-cortex-m33.
+      Training is bit-reproducible only for a fixed TF intra-op thread count (3). cache_scores.py must always set 3 threads; scores_blocks/machine-1-1_seed0.npz (and maybe the 6 NASA smoke files) were made with default threads and should be regenerated before final numbers.
+
 ## Deadlines (professor's announcement, seen Dec 3, 2026)
 - Final presentation: Thu Dec 10, 2026, 4-6 PM. Final report (6-8 page IEEE paper): Tue Dec 15, 2026.
 - Progress reports are skipped: the professor only cares about the final paper and final presentation now.

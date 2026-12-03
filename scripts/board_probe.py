@@ -7,6 +7,7 @@ built once and cached in models/; it is uploaded to the board over serial if nee
 Usage:
   python scripts/board_probe.py --port /dev/cu.usbmodem1103 --machine machine-1-1 --seed 0 --variant int8-pc
   python scripts/board_probe.py --dry-run ...          # host TFLite instead of a board
+  python scripts/board_probe.py --port socket://127.0.0.1:45505 ...   # emulated board (firmware/emu, docs/emulation.md)
   add --write-tau 0.05 to store tau_d for alpha=0.05 on the board afterwards.
 Output: results/boards/<board>_<machine>_seed<seed>_<variant>.json
 """
@@ -90,7 +91,8 @@ def stats(v):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--port", help="serial port, e.g. /dev/cu.usbmodem1103")
+    ap.add_argument("--port", help="serial port, e.g. /dev/cu.usbmodem1103, or a pyserial URL such as "
+                                   "socket://127.0.0.1:45505 for an emulated board")
     ap.add_argument("--baud", type=int, default=921600)
     ap.add_argument("--dry-run", action="store_true", help="use host TFLite instead of a board")
     ap.add_argument("--dry-run-kernels", default="ref", choices=["ref", "builtin", "xnnpack"])
@@ -106,6 +108,12 @@ def main():
                          "the dequantized input, which is NOT the host score definition)")
     ap.add_argument("--write-tau", type=float, metavar="ALPHA",
                     help="after measuring, store tau_d for this alpha on the board")
+    ap.add_argument("--name", help="target name for the JSON and its file name, instead of the name the "
+                                   "firmware reports (e.g. qemu-esp32s3 when the unchanged ESP32-S3 "
+                                   "firmware runs in QEMU; names starting with qemu- are marked emulated)")
+    ap.add_argument("--cycle-scale", type=float, default=1.0,
+                    help="multiply the cycle counts the firmware reports by this (emulators only: turns "
+                         "an emulated clock into guest instruction counts, see docs/emulation.md)")
     ap.add_argument("--out", default=str(ROOT / "results" / "boards"))
     a = ap.parse_args()
     if not a.dry_run and not a.port:
@@ -122,6 +130,8 @@ def main():
     else:
         board, info, dev, cyc, cyc_total = run_board(a, tfl, probes)
     secs = time.time() - t0
+    if a.cycle_scale != 1.0:
+        cyc, cyc_total = np.asarray(cyc) * a.cycle_scale, np.asarray(cyc_total) * a.cycle_scale
 
     d_host = dev.astype(np.float64) - host
     shift = dev.astype(np.float64) - fp  # CODA shift Delta_d = s_d(x) - s(x)
@@ -129,7 +139,7 @@ def main():
     taus = {str(al): cf.threshold(bnd.cal_fp32, al) for al in ALPHAS}
     hz = info["cpu_hz"]
     res = {
-        "board": info["board"], "backend": info["backend"], "machine": a.machine, "seed": a.seed,
+        "board": a.name or info["board"], "backend": info["backend"], "machine": a.machine, "seed": a.seed,
         "variant": a.variant, "protocol": a.protocol, "block": a.block, "model_tag": bnd.tag,
         "input": "int8" if a.int8 else "float32", "m": len(probes), "delta": DELTA, "board_info": info,
         "seconds": round(secs, 1),
@@ -142,14 +152,31 @@ def main():
         "q_hat": q, "tau": taus, "tau_d": {k: v + q for k, v in taus.items()},
         "scores_device": dev.tolist(), "scores_host_tflite": host.tolist(), "scores_fp32": fp.tolist(),
         "cycles_invoke": np.asarray(cyc).tolist(), "cycles_total": np.asarray(cyc_total).tolist(),
+        # True: this model is bit-identical (FP32 scores) to the one in results/scores_<protocol>/
+        "model_matches_score_cache": coda_models.matches_score_cache(bnd, a.machine, a.seed, a.protocol),
     }
+    res["port"] = a.port  # provenance: a /dev/... serial port is hardware, socket://... is an emulator
+    emulated = res["board"].startswith("qemu-")
+    if a.port and "://" in a.port and not emulated:
+        print("WARNING: TCP port but the target name does not start with 'qemu-': if this is an emulator, "
+              "pass --name qemu-<target> so the result is not mistaken for real hardware")
+    if emulated:  # firmware/emu: "cycles" are emulator counts, never real latency
+        res["emulated"] = True
+        res["cycle_scale"] = a.cycle_scale  # reported counts were multiplied by this
+        res["timing_note"] = ("EMULATOR ESTIMATE, NOT REAL LATENCY: cycles_* are guest instruction counts "
+                              "(QEMU -icount) and ms_invoke_median = instructions / cpu_hz, i.e. it "
+                              "assumes one instruction per clock cycle. See docs/emulation.md.")
 
     print(f"\n{res['board']}  {a.machine} seed {a.seed} {a.variant}  ({secs:.0f}s, m={len(probes)})")
     print(f"  bit-identical to host TFLite: {res['n_bit_identical_to_host_tflite']}/{len(probes)}; "
           f"max |device - host| = {np.abs(d_host).max():.3g}")
     print(f"  shift vs FP32: mean {shift.mean():.3g}  p99 {np.quantile(shift, 0.99):.3g}  -> q_hat {q:.4g}")
-    print(f"  latency: median {np.median(cyc):.0f} cycles = {res['latency']['ms_invoke_median']:.3f} ms "
-          f"(Invoke); arena used {info['arena_used_bytes']} B; model {info['model_bytes']} B")
+    if emulated:
+        print(f"  emulated instructions per Invoke: median {np.median(cyc):.0f} (an emulator estimate, not "
+              f"latency); arena used {info['arena_used_bytes']} B; model {info['model_bytes']} B")
+    else:
+        print(f"  latency: median {np.median(cyc):.0f} cycles = {res['latency']['ms_invoke_median']:.3f} ms "
+              f"(Invoke); arena used {info['arena_used_bytes']} B; model {info['model_bytes']} B")
     for al in ALPHAS:
         print(f"  alpha {al}: tau {taus[str(al)]:.6g} -> tau_d {taus[str(al)] + q:.6g}")
 

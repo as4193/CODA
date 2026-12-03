@@ -12,6 +12,10 @@ Step-by-step instructions for the day the boards arrive: `docs/hardware.md`.
 | `esp32/` | ESP32-S3-DevKitC-1 | Xtensa LX7 240 MHz | ESP-IDF + esp-tflite-micro (ESP-NN) |
 | `host/` | your Mac (virtual board on a pseudo-terminal, for testing) | - | TFLM + CMSIS-NN portable C |
 
+Emulated boards (no hardware): `emu/` runs this same code inside instruction-level emulators
+(QEMU Cortex-M33 for the Pico 2's core, Espressif QEMU for the ESP32-S3, plus ESP-DL). One command
+per target, results and limits in `docs/emulation.md`.
+
 ## Build and flash
 ```sh
 firmware/setup.sh            # once: PlatformIO venv, TFLM tree, builds all boards (~10 min first time)

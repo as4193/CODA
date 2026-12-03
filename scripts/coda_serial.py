@@ -6,7 +6,8 @@ import zlib
 import numpy as np
 
 CMD = dict(INFO=0x01, INFER_F32=0x02, INFER_I8=0x03, SET_TAU=0x04, GET_TAU=0x05, STEP=0x06,
-           STREAM_RESET=0x07, MODEL_BEGIN=0x10, MODEL_CHUNK=0x11, MODEL_END=0x12, MODEL_BUILTIN=0x13)
+           STREAM_RESET=0x07, MODEL_BEGIN=0x10, MODEL_CHUNK=0x11, MODEL_END=0x12, MODEL_BUILTIN=0x13,
+           CAL=0x20, RECON=0x21)  # 0x20/0x21: only the ESP-DL firmware (firmware/emu/espdl)
 STATUS = {0: "OK", 1: "CRC", 2: "LEN", 3: "CMD", 4: "NO_MODEL", 5: "TOO_BIG", 6: "ALLOC",
           7: "INVOKE", 8: "SHAPE"}
 INFO_FMT = "<BBHHHIIIIIfififI24s16s"
@@ -23,14 +24,17 @@ class BoardError(RuntimeError):
 class Board:
     def __init__(self, port: str, baud: int = 921600, timeout: float = 5.0):
         import serial
-        try:
-            s = serial.Serial()
-            s.port, s.baudrate, s.timeout = port, baud, timeout
-            s.rts = False  # keep ESP32 boards out of reset
-            s.dtr = True   # USB-CDC boards (Pico) only send when DTR is set
-            s.open()
-        except OSError:    # pseudo-terminals (firmware/host simulator) have no modem lines
-            s = serial.Serial(port, 115200, timeout=timeout)  # baud is ignored on a pty
+        if "://" in port:  # e.g. socket://127.0.0.1:5555 = an emulator's serial port over TCP (firmware/emu)
+            s = serial.serial_for_url(port, timeout=timeout)
+        else:
+            try:
+                s = serial.Serial()
+                s.port, s.baudrate, s.timeout = port, baud, timeout
+                s.rts = False  # keep ESP32 boards out of reset
+                s.dtr = True   # USB-CDC boards (Pico) only send when DTR is set
+                s.open()
+            except OSError:    # pseudo-terminals (firmware/host simulator) have no modem lines
+                s = serial.Serial(port, 115200, timeout=timeout)  # baud is ignored on a pty
         self.ser = s
         self.info = self._hello()
 

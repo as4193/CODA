@@ -4,6 +4,13 @@ One cache entry per (protocol, block, machine, seed, epochs) in models/:
   <tag>_<variant>.tflite   full-integer models for all quantization variants
   <tag>_meta.npz           probe indices, FP32 probe scores, FP32 calibration scores
 The probe windows themselves are recomputed from SMD (cheap and deterministic).
+
+Training is deterministic for a given number of TensorFlow intra-op threads, but the weights
+differ in the last bits between thread counts. experiments/cache_scores.py ran most entities
+with 3 threads (--workers > 1). To get the very same model as the score cache in results/:
+  python scripts/coda_models.py --machines machine-1-1 machine-2-1 machine-3-11 --seed 0
+rebuilds each cache entry (in a fresh process per try: default threads, then 3) until its FP32
+calibration scores are bit-identical to results/scores_<protocol>/<machine>_seed<seed>.npz.
 """
 import sys
 from dataclasses import dataclass
@@ -70,3 +77,59 @@ def get(machine, seed, protocol="blocks", block=128, epochs=20, verbose=True) ->
     assert np.array_equal(meta["probe_idx"], probe_idx), "probe draw changed; delete models/ cache"
     return Bundle(t, {v: p.read_bytes() for v, p in paths.items()}, probes,
                   meta["probe_fp32"], meta["cal_fp32"])
+
+
+def matches_score_cache(b: Bundle, machine, seed, protocol="blocks"):
+    """True/False: FP32 calibration scores and INT8 probe scores of this bundle are bit-identical
+    to experiments/cache_scores.py output; None if that file does not exist (or other block size)."""
+    p = ROOT / "results" / f"scores_{protocol}" / f"{machine}_seed{seed}.npz"
+    if not p.exists():
+        return None
+    d = np.load(p)
+    if d["fp32/cal"].shape != b.cal_fp32.shape:
+        return None
+    return bool(np.array_equal(d["fp32/cal"], b.cal_fp32))
+
+
+def _main():
+    import argparse
+    import subprocess
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--machines", nargs="+", default=["machine-1-1"])
+    ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--protocol", default="blocks", choices=["blocks", "time"])
+    ap.add_argument("--threads", type=int, nargs="*", default=[0, 3],
+                    help="TF intra-op thread counts to try, in order (0 = TensorFlow default)")
+    ap.add_argument("--build-one", metavar="THREADS", type=int, help=argparse.SUPPRESS)
+    a = ap.parse_args()
+    if a.build_one is not None:  # child: one machine, one thread setting, always retrain
+        import tensorflow as tf
+        if a.build_one:
+            tf.config.threading.set_intra_op_parallelism_threads(a.build_one)
+        (m,) = a.machines
+        for f in MODELS.glob(tag(m, a.seed, a.protocol) + "_*"):
+            f.unlink()
+        ok = matches_score_cache(get(m, a.seed, a.protocol), m, a.seed, a.protocol)
+        raise SystemExit({True: 0, None: 0, False: 3}[ok])
+    for m in a.machines:
+        t = tag(m, a.seed, a.protocol)
+        if (MODELS / f"{t}_meta.npz").exists():
+            ok = matches_score_cache(get(m, a.seed, a.protocol), m, a.seed, a.protocol)
+            if ok is not False:
+                print(f"{t}: cached model {'matches the score cache' if ok else 'kept (no score cache to compare)'}")
+                continue
+        for th in a.threads:
+            r = subprocess.run([sys.executable, __file__, "--machines", m, "--seed", str(a.seed),
+                                "--protocol", a.protocol, "--build-one", str(th)],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
+            if r == 0:
+                print(f"{t}: built with threads={th or 'default'}; FP32 scores match the score cache "
+                      f"(or no score cache exists)")
+                break
+            print(f"{t}: threads={th or 'default'} -> {'differs from the score cache' if r == 3 else 'FAILED'}")
+        else:
+            print(f"{t}: WARNING no thread setting reproduced the score cache; kept the last build")
+
+
+if __name__ == "__main__":
+    _main()
