@@ -1,0 +1,23 @@
+% Fig. 2: why the union bound holds (TikZ only, grayscale-safe). Input from paper.tex inside figure.
+% Plane of host score s (horizontal) and shift Delta_d (vertical) for one normal window.
+\begin{tikzpicture}[x=1.22cm, y=0.84cm, >={Stealth[length=4pt]}, font=\scriptsize]
+% the two events of the union bound
+\fill[black!10] (4.2,0) rectangle (6,3.6);   % host alarm: s > tau
+\fill[black!10] (0,2.4) rectangle (6,3.6);   % large shift: Delta > q
+% device alarm: s + Delta > tau + q (above the line through the corner)
+\fill[black!38] (3.0,3.6) -- (6,3.6) -- (6,0.6) -- cycle;
+\draw[thick] (3.0,3.6) -- (6,0.6);
+% thresholds
+\draw[dashed] (4.2,0) -- (4.2,3.6);
+\draw[dashed] (0,2.4) -- (6,2.4);
+% axes
+\draw[->] (0,0) -- (6.25,0) node[below left=1pt and -2pt] {host score $s$};
+\draw[->] (0,0) -- (0,3.85) node[above right=-1pt and -3pt] {shift $\Delta_d$};
+\node[below] at (4.2,0) {$\tau$};
+\node[left] at (0,2.4) {$\hat q_d$};
+% labels
+\node[align=center] at (2.0,1.2) {no device alarm:\\ $s\le\tau$ and $\Delta_d\le\hat q_d$};
+\node[align=center] at (5.1,0.42) {$s>\tau$\\ prob.\ $\le\alpha$};
+\node[align=center] at (1.5,3.0) {$\Delta_d>\hat q_d$, prob.\ $\le\delta$};
+\node[align=center, text=white] at (5.05,2.95) {device alarm\\ $s_d>\tau_d$};
+\end{tikzpicture}

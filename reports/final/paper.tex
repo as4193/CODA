@@ -1,0 +1,424 @@
+% !TeX program = xelatex
+% Final paper -- 1501830 Topics in Artificial Intelligence (IEEE conference style)
+% Build: cd reports/final && tectonic paper.tex
+%
+% STATUS (Dec 3, 2026): Sections I-V are written. Sections VI-IX hold draft text for everything
+% that is already fixed (data, back ends, baselines, protocol, framing) and \todo{} placeholders
+% for every number, table and figure that depends on experiments still running.
+% Search for "\todo" and "\tbd" to find all placeholders.
+\documentclass[conference]{IEEEtran}
+\usepackage{cite}
+\usepackage{iftex}
+\ifXeTeX % XeLaTeX: use Times, as IEEEtran does under pdfLaTeX
+  \AtBeginDocument{\special{pdf:docinfo << /Title (CODA: Reliable False-Alarm Control for Quantized Anomaly Detectors on Heterogeneous Microcontrollers) /Author (Abdelaziz Saud) /Creator (LaTeX) /Producer (LaTeX) >>}}
+  \usepackage{fontspec}\setmainfont{texgyretermes}[Extension=.otf,UprightFont=*-regular,BoldFont=*-bold,ItalicFont=*-italic,BoldItalicFont=*-bolditalic]
+\fi
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{array}
+\renewcommand{\arraystretch}{1.2}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc}
+\usepackage[hyphens]{url}
+\usepackage{balance}
+\newcommand{\todo}[1]{{\color{red}[TODO: #1]}}
+\newcommand{\tbd}{{\color{red}--}}% empty result cell
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}{Lemma}
+\newtheorem{proposition}{Proposition}
+\theoremstyle{definition}
+\newtheorem{assumption}{Assumption}
+
+\newcommand{\Q}{\widehat Q}
+\newcommand{\Prob}{\mathbb P}
+\newcommand{\E}{\mathbb E}
+\newcommand{\FAR}{\mathrm{FAR}}
+\newcommand{\FARh}{\FAR_{\mathrm{host}}}
+\newcommand{\pp}{\,pp}
+
+% ---------------------------------------------------------------------------------------------
+% KEY NUMBERS used in the abstract, introduction and discussion. Update them here after the
+% final runs so that the text stays consistent. Sources as of Dec 3, 2026:
+%   docs/results_e4.txt  (SMD, block split, alpha = 0.05, delta = 0.01, m = 500, 140 runs)
+%   docs/results_e3_nasa.txt (SMAP), results/ablation_summary.csv (AUC), docs/emulation.md
+\newcommand{\numBfourbit}{41.6}   % B1 excess FAR, SMD, W4A8 (pp)
+\newcommand{\numBespdl}{3.3}      % B1 excess FAR, SMD, ESP-DL (pp)
+\newcommand{\numBsmap}{3.9}       % B1 excess FAR, SMAP, TFLite INT8 (pp)
+\newcommand{\numAUC}{0.02}        % largest AUC change, FP32 vs back end (SMD W4A8: 0.818 -> 0.801)
+\newcommand{\numRecall}{7}        % recall cost of union-bound CODA vs B2 at W4A8 (pp)
+\newcommand{\numAffineSynth}{19.3}% Affine realignment, synthetic probes, W4A8, mean excess (pp)
+\newcommand{\numOtherFourbit}{11.5}% CODA, other-machine probes, W4A8, mean excess (pp)
+\newcommand{\numDriftOK}{98.5}    % share of drift runs with CODA excess <= delta, in-domain probes (%)
+\newcommand{\numBitExact}{4500}   % probe scores per emulated chip, all identical to host TFLite
+% ---------------------------------------------------------------------------------------------
+
+\begin{document}
+\raggedbottom
+
+\title{CODA: Reliable False-Alarm Control for Quantized Anomaly Detectors on Heterogeneous Microcontrollers}
+
+\author{\IEEEauthorblockN{Abdelaziz Saud}
+\IEEEauthorblockA{PhD Program: Computer Science\\
+University of Sharjah\\
+Student ID: U25200513 \quad Email: U25200513@sharjah.ac.ae\\
+Course 1501830, Fall 2026/2027 \quad Instructor: Dr.\ Hamza Ouarnoughi}}
+
+\maketitle
+
+\begin{abstract}
+Anomaly detectors for cyber-physical systems are calibrated at full precision on a host and then quantized to run on microcontrollers. A split-conformal threshold bounds the false-alarm rate only for the model that scored the calibration data. We show that copying this threshold to quantized models breaks the bound while the area under the ROC curve barely changes. On the Server Machine Dataset the false-alarm rate rises by \numBfourbit{} percentage points with 4-bit weights and by \numBespdl{} points with the Espressif ESP-DL toolchain; on SMAP it rises by \numBsmap{} points for standard 8-bit TensorFlow Lite. Real firmware run under emulation reproduces the host integer scores bit for bit on two processor families, so the differences come from quantizers and toolchains. We propose CODA (Calibrate Once, Deploy Anywhere). The host threshold is kept, and each deployment target adds the conformal $(1-\delta)$ quantile of the score shift measured on a few hundred unlabeled probe windows. The device false-alarm rate is then at most $\alpha+\delta$, and at most $\delta$ above the host rate when calibration and test data drift apart. We show that no method that uses only the marginal distributions of score and shift can do better than a union bound, and we give two tighter variants that use paired probes or a checkable assumption. On seven integer back ends and three datasets, CODA is the only compared method whose mean excess false-alarm rate stays below $\delta$ when the probes are synthetic, at a recall cost of about \numRecall{} points at 4 bits. When in-domain probes can be scored by the device, recalibrating on them is as good, and we state when to use which fix. \todo{One sentence on the real Pico~2~W run: scores identical to emulation, latency, memory.}
+\end{abstract}
+
+\begin{IEEEkeywords}
+conformal prediction, anomaly detection, quantization, TinyML, microcontrollers, false-alarm rate
+\end{IEEEkeywords}
+
+%==============================================================================================
+\section{Introduction}
+Industrial sensors increasingly detect faults on the device itself, which cuts latency and keeps raw data local. To fit in kilobytes of memory, detectors are converted to integer arithmetic with 8 or fewer bits after training~\cite{jacob2018,david2021,lin2020}. Operators also need a predictable false-alarm rate, because every alarm triggers an inspection or a shutdown. Conformal anomaly detection provides one: a threshold set on held-out normal data bounds the false-alarm rate at a chosen level $\alpha$ when calibration and test data are exchangeable~\cite{bates2023,angelopoulos2023}. The bound holds for the model that scored the calibration data.
+
+In practice the threshold is computed once, at full precision, on a host machine and copied to every device. The devices run quantized models. Quantization changes each score a little and mostly keeps the order of the scores, so ranking metrics such as the area under the ROC curve (AUC) stay almost the same while the share of normal windows above the threshold can move a lot. The failure is silent, because the usual accuracy checks pass. At $\alpha=0.05$ on the Server Machine Dataset (SMD), an inherited threshold raises the false-alarm rate by \numBfourbit{} percentage points (pp) with 4-bit weights and by \numBespdl\pp{} with Espressif's ESP-DL toolchain. On SMAP it adds \numBsmap\pp{} even for standard 8-bit TensorFlow Lite (TFLite). In each case AUC changes by less than \numAUC.
+
+We also asked which deployments differ from each other. We ran our firmware under instruction-level emulation of an Arm Cortex-M33 with CMSIS-NN kernels and of an ESP32-S3 with ESP-NN kernels. For the same TFLite model, all \numBitExact{} probe scores on each emulated chip equal the host TFLite scores bit for bit. Scores do differ between toolchains (TFLite, ONNX Runtime, ESP-DL) and between bit widths. We call a quantized model together with the toolchain that builds and runs it a \emph{back end}. A threshold needs one correction per back end, shared by all chips that run it.
+
+The direct fix is to recalibrate each back end on in-domain normal data, and our experiments confirm that it works when such data are available. It does not help a party that provisions devices without access to raw sensor data. It gives no bound when the data drift after calibration. A threshold recalibrated on a few hundred windows is also noisy for any single back end.
+
+We propose CODA (Calibrate Once, Deploy Anywhere). The host threshold $\tau$ is kept. For each back end $d$, the host model and the quantized model score the same $m$ unlabeled probe windows, and the difference of the two scores is the \emph{shift}. The device threshold is $\tau_d=\tau+\hat q_d$, where $\hat q_d$ is the conformal $(1-\delta)$ quantile of the probe shifts. A union bound gives a device false-alarm rate of at most $\alpha+\delta$. The same construction bounds the \emph{excess} false-alarm rate, device minus host, by $\delta$ for any host threshold, which covers drift. The probes only have to produce shifts at least as large as those of normal test windows, and synthetic signals generated on the host were enough to keep the mean excess within $\delta$ in our experiments. Our contributions are:
+\begin{itemize}
+\item \emph{Measurement study.} We quantify how an inherited conformal threshold breaks on seven integer back ends and three datasets \todo{and two detector architectures}, with real firmware under emulation \todo{and one physical board}. Chips that run the same back end give identical scores.
+\item \emph{CODA and its guarantees.} We prove finite-sample bounds for the corrected threshold, including a relative bound that survives drift, and show that the union bound is sharp when only the marginal laws of score and shift are known. We derive tighter variants (CODA-J, CODA-conv), a block version for dependent windows, and a per-device rank.
+\item \emph{Comparison and guidance.} We compare CODA with recalibration and realignment baselines and state where each is appropriate, including the synthetic-probe case and the cases in which CODA fails.
+\item \emph{Artifact.} Code, firmware, and emulation scripts are public.
+\end{itemize}
+
+\begin{figure*}[t]
+\centering
+\input{figures/pipeline.tex}
+\caption{The CODA pipeline. The host calibrates $\tau$ once. For each back end it measures the score shift on $m$ unlabeled probes and adds the conformal $(1-\delta)$ quantile of the shift to $\tau$. Each device stores one number, $\tau_d$.}
+\label{fig:pipeline}
+\end{figure*}
+
+%==============================================================================================
+\section{Background and Related Work}
+\emph{Conformal anomaly detection.} Split conformal prediction turns any score into a decision rule with a finite-sample error bound under exchangeability~\cite{vovk2022,lei2018,angelopoulos2023}. For anomaly detection, a window is flagged when its score exceeds a high quantile of the scores of held-out normal windows~\cite{laxhammar2015,bates2023}. In these works the model that sets the threshold also scores the test data.
+
+\emph{Dependence and distribution shift.} Barber et al.~\cite{barber2023} bound the coverage loss of conformal methods under non-exchangeability by a total-variation term, and block or mixing arguments extend split conformal to time series~\cite{chernozhukov2018,oliveira2024}. Adaptive conformal inference~\cite{gibbs2021} tunes the threshold online to hold a long-run error rate under arbitrary shift. A device has no labels, so there it can only target the overall alarm rate, and its threshold rises during long anomalies. \todo{Keep the next sentence only if the online baseline B3 is reported.} We evaluate this option in Section~\ref{sec:results}. These methods address changes in the data. In our problem the scoring function changes, and the data may drift as well.
+
+\emph{Calibration transfer.} The closest method is Conformal Calibration Transfer~\cite{doula2026}. It moves labeled calibration data to a target space through a map learned on unlabeled paired observations, and corrects the remaining mismatch with a one-sided Kolmogorov--Smirnov gap between transported and real target inputs, measured on a label-free statistic. A probe scored by the host and by a back end is such a pair. The two methods differ in the price of the correction. The gap in~\cite{doula2026} is uniform over all thresholds and is inflated by two Dvoretzky--Kiefer--Wolfowitz terms $\sqrt{\log(4/\eta)/(2m)}$, one per sample. For $m=500$ and $\eta=0.1$ these sum to $0.12$, and the method then calibrates at level $\max\{0,\alpha-0.12\}$. This level is zero for every $\alpha\le0.1$, so in our setting it would never raise an alarm. CODA bounds the shift at one quantile, pays $\delta=0.01$, and needs no inputs from the target domain.
+
+\emph{Compressed models.} Work on conformal prediction for compressed models recalibrates each compressed model~\cite{tong2026,salem2026}, certifies that quantized and full-precision outputs agree~\cite{zhou2026}, or computes the thresholds on the INT8 outputs of one ESP32-S3~\cite{elallam2026}. The shared answer is to recalibrate the deployed model with in-domain data. We include it as a baseline and find it strong where it applies.
+
+\emph{Quantization effects beyond accuracy.} Bysani~\cite{bysani2026} reports the failure we study for failure detectors of robot policies: 4-bit quantization leaves AUC almost unchanged, while the coverage of an inherited conformal threshold falls from 0.77 to 0.41 because the scores are roughly translated. The repair there is an empirical realignment, as in~\cite{duan2026}; we use mean-shift and affine realignment as baselines. Outputs also depend on the software stack. One network gives different outputs across 75 platforms~\cite{schlogl2023}, and INT8 kernel paths diverge in a language model~\cite{chen2026alibi}. For TFLite integer models on microcontrollers we observe no divergence between kernels. The differences we measure come from the quantizers.
+
+\emph{TinyML uncertainty and toolchains.} TCUQ~\cite{lamaakal2025tcuq}, HDUQ-HAR~\cite{lamaakal2026hduq}, and SNAP-UQ~\cite{lamaakal2026snapuq} estimate uncertainty on microcontrollers in a single pass and calibrate on the deployed model. Integer-only inference~\cite{jacob2018} is implemented by TFLite Micro~\cite{david2021} with CMSIS-NN~\cite{lai2018} or ESP-NN~\cite{espnn} kernels, while ESP-DL~\cite{espdl,espppq} and ONNX Runtime~\cite{ortquant} have their own quantizers. Toolchains differ in scale rules, rounding, and range calibration~\cite{krishnamoorthi2018,nagel2021}, so one trained model yields several integer models.
+
+\emph{Gap.} We are not aware of a method that carries a host-calibrated false-alarm bound to integer back ends with a guarantee for each back end and without in-domain data at provisioning time.
+
+%==============================================================================================
+\section{Problem Formulation}\label{sec:problem}
+\emph{Setting.} A detector maps a window $x$ of sensor readings to a real score, and a window raises an alarm when its score exceeds a threshold. The host model runs in 32-bit floating point (FP32) and gives the host score $s(x)$. A back end $d$ gives the device score $s_d(x)$, and a device is a microcontroller that runs one back end. The shift of back end $d$ is $\Delta_d(x)=s_d(x)-s(x)$. For a normal test window $X$ and a threshold $t$, the false-alarm rates on the host and on the device are $\FARh(t)=\Prob(s(X)>t)$ and $\FAR_d(t)=\Prob(s_d(X)>t)$.
+
+\emph{Host calibration.} For values $v_1,\dots,v_N$ and a level $\beta\in(0,1)$, the conformal quantile $\Q_\beta(v_{1:N})$ is the $\lceil(N+1)\beta\rceil$-th smallest value, and $+\infty$ if $\lceil(N+1)\beta\rceil>N$. The host holds $n$ normal calibration windows $X_1,\dots,X_n$ with scores $S_i=s(X_i)$ and sets $\tau=\Q_{1-\alpha}(S_{1:n})$.
+
+\begin{lemma}[Split conformal~\cite{vovk2022,lei2018}]\label{lem:cp}
+If $V_1,\dots,V_{N+1}$ are exchangeable, then $\Prob\bigl(V_{N+1}>\Q_\beta(V_{1:N})\bigr)\le 1-\beta$.
+\end{lemma}
+
+Hence $\FARh(\tau)\le\alpha$ when calibration and test scores are exchangeable. The lemma is silent about $s_d$. With the inherited threshold, the device rate is $\Prob(s(X)+\Delta_d(X)>\tau)$, which exceeds $\alpha$ as soon as the shift is positive on windows whose score lies just below $\tau$. AUC does not reveal this.
+
+\emph{Probes and goals.} For each back end, $m$ unlabeled probe windows $Z_1,\dots,Z_m$ are scored by both models, which gives the shifts $D_j=\Delta_d(Z_j)$. We look for a device threshold $\tau_d$, computed from $\tau$ and the probe scores, that meets two goals. (G1) Absolute: $\FAR_d(\tau_d)\le\alpha+\delta$ when calibration and test data are exchangeable. (G2) Relative: $\FAR_d(\tau_d)-\FARh(\tau)\le\delta$ when they are not. Here $\delta$ is a small budget chosen by the user; we use $\delta=0.01$. The left side of (G2) is the excess false-alarm rate. It is our main metric, because public benchmarks drift between their training and test periods, so the host itself can exceed $\alpha$, and the excess isolates what quantization adds. Among thresholds that meet the goals we prefer the lowest, since it detects the most anomalies.
+
+%==============================================================================================
+\section{Method: The CODA Family}\label{sec:method}
+\subsection{Union-Bound CODA}
+Fig.~\ref{fig:pipeline} shows the pipeline. The host trains the FP32 detector and calibrates $\tau$ once. For each back end $d$ it quantizes the model with the toolchain of $d$, scores the $m$ probes with the host model and with the back end, and computes
+\begin{equation}\label{eq:coda}
+\hat q_d=\Q_{1-\delta}(D_{1:m}),\qquad \tau_d=\tau+\hat q_d .
+\end{equation}
+Every device that runs back end $d$ receives the model and $\tau_d$. The correction is finite once $m\ge(1-\delta)/\delta$, which is 99 probes for $\delta=0.01$. The calibration data stay on the host, the device stores one extra number, and the cost of inference does not change. The probe scores of the back end are measured on a device, or on the host when the toolchain has a simulator that reproduces the device scores exactly; Section~\ref{sec:results} checks this for our back ends. Fig.~\ref{fig:union} shows why adding the quantile is enough: a device alarm requires $s>\tau$ or $\Delta_d>\hat q_d$.
+
+\begin{figure}[t]
+\centering
+\input{figures/union.tex}
+\caption{Why the union bound holds. Each normal window is a point with host score $s$ and shift $\Delta_d$. The device alarm region (dark) lies inside the union of the two light bands, whose probabilities are at most $\alpha$ and $\delta$.}
+\label{fig:union}
+\end{figure}
+
+\subsection{Probe Sources}
+The guarantee needs probe shifts at least as large as the shifts of normal test windows, in the sense of condition~\eqref{eq:dom} below, and places no requirement on the probe scores. Recalibration instead needs probes whose device scores follow the test distribution. We study three sources. \emph{In-domain} probes are normal windows from the deployment's own data, held out of the calibration set. \emph{Synthetic} probes are first-order autoregressive signals generated on the host from the per-channel mean and standard deviation of the training data, so no recorded window is used. \emph{Other-machine} probes are windows from a different entity of the same dataset. Whether a source meets the condition is an empirical question for each back end (Section~\ref{sec:results}).
+
+\subsection{Variants That Use More Information}
+The union bound ignores how score and shift are related. Two variants use this relation, and two more address dependence and per-device reliability (Table~\ref{tab:family}).
+
+\emph{CODA-J} needs paired in-domain probes that are disjoint from the calibration set. It drops the probes that the host already flags and takes the quantile of the device scores of the others:
+\begin{equation}\label{eq:codaj}
+U_j=\begin{cases}s_d(Z_j), & s(Z_j)\le\tau,\\ -\infty, & \text{otherwise,}\end{cases}\qquad
+\tau_d^{J}=\Q_{1-\delta}(U_{1:m}).
+\end{equation}
+
+\emph{CODA-conv} treats the device score as a host score plus an independent shift. It returns $\tau_d^{C}$, the $k$-th smallest of the $nm$ sums $S_i+D_j$, with $k=\lceil(1-\alpha)(n+1)(m+1)\rceil$. It spends no $\delta$, and it is valid when the shift does not tend to grow with the score. We test this on the probes with Kendall's rank correlation between $s(Z_j)$ and $D_j$, and use~\eqref{eq:coda} when the correlation is clearly positive.
+
+\emph{Block quantile.} Overlapping windows from one stretch of signal are strongly dependent. When the values come as $K$ blocks of consecutive windows, we replace $\Q_\beta$ by the block conformal quantile $\Q^{\mathrm{blk}}_\beta$, the smallest $t$ with $\sum_{b=1}^{K}F_b(t)\ge\beta(K+1)$, where $F_b$ is the empirical distribution function of block $b$; it is $+\infty$ if $\beta(K+1)>K$.
+
+\emph{PAC rank.} The bounds above hold on average over the draws of calibration data and probes. For a bound that holds for one back end with probability $1-\gamma$, we replace $\hat q_d$ by the $k$-th smallest shift with
+\begin{equation}\label{eq:pac}
+k_{\mathrm{PAC}}=\min\bigl\{k:\Prob(\mathrm{Bin}(m,1-\delta)\ge k)\le\gamma\bigr\}.
+\end{equation}
+For $m=500$, $\delta=0.01$ and $\gamma=0.05$ this is rank 499; the rank in~\eqref{eq:coda} is 496.
+
+\begin{table}[t]
+\centering
+\caption{The CODA family. All variants keep the host threshold $\tau$ and use $m$ probes scored by the host model and by the back end.}
+\label{tab:family}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}L{1.55cm}L{2.95cm}L{3.5cm}@{}}
+\toprule
+Variant & Needs & Guarantee\\
+\midrule
+CODA~\eqref{eq:coda} & probe shifts that dominate test shifts & $\FAR_d\le\alpha+\delta$; excess $\le\delta$ under drift (Thms.~\ref{thm:coda},~\ref{thm:rel})\\
+CODA-PAC~\eqref{eq:pac} & same, i.i.d.\ probes & excess $\le\delta$ with prob.\ $1-\gamma$ per back end (Thm.~\ref{thm:rel})\\
+CODA-J~\eqref{eq:codaj} & paired in-domain probes held out of calibration & $\FAR_d\le\alpha+\delta$; threshold never above CODA (Thm.~\ref{thm:joint})\\
+CODA-conv & shift not growing with the score & $\FAR_d\le\alpha$ (Thm.~\ref{thm:conv})\\
+Block & at least 99 probe blocks at $\delta=0.01$ & as CODA, for dependent windows (Prop.~\ref{prop:block})\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%==============================================================================================
+\section{Theory}\label{sec:theory}
+Full proofs and numerical checks of every statement are in the theory notes of our repository (\texttt{docs/theory}). Below, $X$ is a normal test window, $S=s(X)$, and $D=\Delta_d(X)$.
+
+\subsection{Validity and Sharpness of the Union Bound}
+\begin{theorem}[Marginal validity]\label{thm:coda}
+Assume that (A1) $(S_1,\dots,S_n,S)$ is exchangeable and (A2) $(D_1,\dots,D_m,D)$ is exchangeable. Then the threshold~\eqref{eq:coda} satisfies
+\[
+\FAR_d(\tau_d)\le\Prob(S>\tau)+\Prob(D>\hat q_d)\le\alpha+\delta .
+\]
+\end{theorem}
+\begin{proof}
+On $\{S\le\tau\}\cap\{D\le\hat q_d\}$ we have $s_d(X)=S+D\le\tau_d$. Hence $\{s_d(X)>\tau_d\}\subseteq\{S>\tau\}\cup\{D>\hat q_d\}$. Apply the union bound, then Lemma~\ref{lem:cp} to each event.
+\end{proof}
+
+(A1) and (A2) are separate statements, and both hold when calibration, probe, and test windows are i.i.d. The device rate has no matching lower bound. The gap to $\alpha+\delta$ contains $\Prob(S>\tau,\ S+D\le\tau_d)$, the host alarms that the raised threshold removes. When the shift has a heavy upper tail, $\hat q_d$ is large compared with the spread of the scores near $\tau$, and the realized rate falls well below $\alpha$. This slack is the recall cost of CODA.
+
+\begin{proposition}[Sharpness~\cite{makarov1982}]\label{prop:makarov}
+Let $S$ and $D$ have fixed continuous marginal laws. For every $t$, the supremum of $\Prob(S+D>t)$ over all joint laws with these marginals is $\min\bigl\{1,\ \inf_{u}[\Prob(S>u)+\Prob(D>t-u)]\bigr\}$.
+\end{proposition}
+Hence a threshold that keeps the false-alarm rate at most $\alpha+\delta$ for every joint law is at least the sum of a $(1-\alpha')$ quantile of $S$ and a $(1-\delta')$ quantile of $D$ with $\alpha'+\delta'=\alpha+\delta$. A method that knows only the two marginal laws can improve on~\eqref{eq:coda} only through this split, which gained little in our simulations. Out-of-domain probes are this case, since nothing reveals how score and shift are coupled on test windows. CODA-J takes this information from paired probes and CODA-conv from an assumption.
+
+\subsection{Relative Guarantee Under Drift}
+\begin{theorem}[Device matches host]\label{thm:rel}
+Let $\tau$ be any threshold and let the test window $X$ have any law $P_{\mathrm{test}}$. Let $Z_1,\dots,Z_m$ be i.i.d.\ from a law $P_{\mathrm{probe}}$, independent of $(\tau,X)$, and assume shift dominance:
+\begin{equation}\label{eq:dom}
+P_{\mathrm{test}}\bigl(\Delta_d(X)>c\bigr)\le P_{\mathrm{probe}}\bigl(\Delta_d(Z)>c\bigr)\quad\text{for all }c .
+\end{equation}
+Then $\E\bigl[\FAR_d(\tau+\hat q_d)-\FARh(\tau)\bigr]\le\delta$, where both rates are conditional on $\tau$ and the probes. If $\hat q_d$ is replaced by the $k_{\mathrm{PAC}}$-th smallest shift of~\eqref{eq:pac}, then $\FAR_d-\FARh\le\delta$ with probability at least $1-\gamma$ over the probes.
+\end{theorem}
+\begin{proof}[Proof sketch]
+Pointwise, $\{s_d>\tau+\hat q_d\}\subseteq\{s>\tau\}\cup\{\Delta_d>\hat q_d\}$. The excess is thus at most $P_{\mathrm{test}}(\Delta_d(X)>\hat q_d)$, which is at most $P_{\mathrm{probe}}(\Delta_d(Z)>\hat q_d)$ by~\eqref{eq:dom}. The expectation of the latter is at most $\delta$ by Lemma~\ref{lem:cp}, applied to $D_1,\dots,D_m$ and a fresh probe shift. The second claim follows from a binomial tail bound on the number of probe shifts below the $(1-\delta)$ quantile of $P_{\mathrm{probe}}$~\cite{vovk2012}.
+\end{proof}
+
+The theorem makes no assumption on the calibration data: $\tau$ may come from a period that has drifted away, and the host rate may be far above $\alpha$. Condition~\eqref{eq:dom} concerns the shift only. It can fail if drift moves the inputs to regions where the quantization error is larger, or if the probe source has smaller shifts. Recalibration and CODA-J need the device scores of probes and test windows to be exchangeable, and drift breaks this. The rank in~\eqref{eq:coda} corresponds to $\gamma\approx0.44$ at $m=500$, so only the PAC rank guarantees per-device reliability; plain CODA obtains it in our experiments from the slack of the union bound.
+
+\subsection{Tighter Variants}
+\begin{theorem}[CODA-J]\label{thm:joint}
+Let the probes be disjoint from the calibration windows and let (A1) hold. Assume that, given the calibration data, the pairs $(s(Z_j),s_d(Z_j))$, $j\le m$, and $(s(X),s_d(X))$ are exchangeable. Then $\FAR_d(\tau_d^{J})\le\alpha+\delta$, and $\tau_d^{J}\le\tau+\hat q_d$ for the same probes.
+\end{theorem}
+\begin{proof}
+Let $U=s_d(X)$ if $S\le\tau$ and $U=-\infty$ otherwise. Then $\{s_d(X)>\tau_d^{J}\}\subseteq\{S>\tau\}\cup\{U>\tau_d^{J}\}$. Given the calibration data, $\tau$ is fixed and $(U_1,\dots,U_m,U)$ is exchangeable, so Lemma~\ref{lem:cp} bounds the second event by $\delta$. For the comparison, $U_j\le\tau+D_j$ for every $j$, and order statistics are monotone.
+\end{proof}
+CODA-J is not valid for out-of-domain probes, whose host scores can be lower than in-domain scores.
+
+\begin{theorem}[CODA-conv]\label{thm:conv}
+Let (A1) hold and let the probe shifts be i.i.d.\ from a law $P_\Delta$, independent of the calibration and test windows. Assume that, given the host scores $(S_1,\dots,S_n,S)$, the test shift is dominated: $\Prob(D>c\mid S_{1:n},S)\le P_\Delta\bigl((c,\infty)\bigr)$ for all $c$. Then $\FAR_d(\tau_d^{C})\le\alpha$.
+\end{theorem}
+The proof couples $D$ with a dominating variable that is independent of the scores, and then uses the invariance of the $(n+1)(m+1)$ sums under separate permutations of scores and shifts. The assumption holds when the shift is independent of the score and the probes share the test shift law. It does not follow from exchangeability. When the shift grows with the score, CODA-conv is anti-conservative, which is why it comes with the Kendall check.
+
+\subsection{Dependent Windows and Per-Run Results}
+\begin{proposition}[Block quantile]\label{prop:block}
+Let the $K$ calibration blocks and the test block be exchangeable, with the test window uniform within its block. Then $\FARh\bigl(\Q^{\mathrm{blk}}_{1-\alpha}\bigr)\le\alpha$. With $K_p$ exchangeable probe blocks, the threshold~\eqref{eq:coda} built from the two block quantiles has $\FAR_d\le\alpha+\delta$, and its correction is finite if and only if $K_p\ge(1-\delta)/\delta$.
+\end{proposition}
+The number of blocks sets the resolution of the guarantee: if the windows of all blocks are pooled and the usual rank is used, the bound weakens to $\alpha+(1-\alpha)/(K+1)$. Shuffled blocks of a stationary series are only approximately exchangeable; the loss is bounded by the total-variation term of~\cite{barber2023} and is small when the series mixes faster than the block length.
+
+All bounds except the PAC part of Theorem~\ref{thm:rel} are averages over calibration and probe draws. A method whose expected rate equals its target has a per-run standard deviation of about $\sqrt{\alpha(1-\alpha)/m_{\mathrm{eff}}}$, where $m_{\mathrm{eff}}$ is the number of exchangeable units behind the threshold: 1\pp{} for $\alpha=0.05$ and 500 independent windows, the size of $\delta$. Every tight method, full recalibration included, therefore exceeds $\delta$ in a large share of runs, and the union bound avoids this through its slack. We report this share as per-device spread and judge validity by the mean excess.
+
+%==============================================================================================
+\section{Experimental Setup}\label{sec:setup}
+% Draft text below is fixed by the code base; items that may still change are marked \todo.
+\emph{Datasets.} SMD~\cite{su2019} has 28 machines with 38 channels each. SMAP and MSL~\cite{hundman2018} contribute \todo{48 and 18 usable channels; confirm after the telemetry-only rerun}. Anomaly labels in these benchmarks have known problems~\cite{wu2023}, so false alarms are measured on normal data only. \todo{State the score used on NASA data: telemetry channel only, or all channels.}
+
+\emph{Splits.} Windows have 64 time steps. The \emph{block split} cuts the training series into 128-step blocks, shuffles them, and assigns 60/10/15/15\% to model fitting, the probe pool, calibration, and held-out normal data; no window crosses a block. It tests the absolute bound (G1). The \emph{time split} keeps temporal order and applies thresholds from the training period to the later test period. It tests the relative bound (G2) under real drift.
+
+\emph{Detectors.} The main detector is a 1D-convolutional autoencoder with three layers down and three up, and the score is the reconstruction mean-squared error. \todo{Parameter count, INT8 flash size, tensor arena.} \todo{Second detector (dense autoencoder) and the window-length and width ablations, if the runs finish: one sentence each.}
+
+\emph{Back ends.} We use seven integer back ends built from the same trained model: TFLite full-integer post-training quantization with per-channel or per-tensor INT8 weights; TFLite with 4-bit weights and INT8 activations (W4A8); ONNX Runtime static INT8, per-channel and per-tensor; and ESP-DL through esp-ppq for the ESP32-S3 and the ESP32-P4.
+
+\emph{Hardware targets.} The firmware runs TFLite Micro with CMSIS-NN or ESP-NN, or the ESP-DL runtime. We execute it under QEMU for an Arm Cortex-M33 and for an ESP32-S3, and on a Raspberry Pi Pico~2~W board. \todo{Pico 2 W: confirm the run and give the firmware and compiler versions; state that the Cortex-M33 object code under QEMU is identical to the Pico 2 build (279 of 279 files).}
+
+\emph{Methods.} B1 copies the host threshold. B2 recalibrates the back end on the full calibration set. B2m recalibrates on the $m$ probes and needs in-domain probes. MeanShift adds the mean probe shift to $\tau$~\cite{bysani2026}. Affine sets $\tau_d=\mu_d+(\sigma_d/\sigma_h)(\tau-\mu_h)$, where $\mu$ and $\sigma$ are the mean and standard deviation of the device and host probe scores~\cite{duan2026}. \todo{Check that the two realignment baselines match what the cited papers do, or describe them as our implementations of the idea.} From the CODA family we run CODA, CODA-PAC ($\gamma=$ \todo{0.1 in E4; fix the final value}), CODA-J, and CODA-conv. \todo{If the online baseline B3 is reported: one sentence on the sliding quantile of the device's own last $W$ scores and on label-free adaptive conformal inference~\cite{gibbs2021}; see \texttt{docs/results\_online.md}.}
+
+\emph{Protocol and metrics.} We use $\alpha\in\{0.01,0.05\}$, $\delta=0.01$, and $m=500$ unless stated, with five training seeds per entity and \todo{20} probe draws per run. We report the mean excess false-alarm rate in pp, the share of runs with an excess above $\delta$, the recall on anomalous windows, and AUC.
+
+%==============================================================================================
+\section{Results}\label{sec:results}
+% Every table and figure in this section is a placeholder. Each \todo names the source of the numbers.
+
+\subsection{Does the Inherited Threshold Break?}
+\todo{Text for Table~\ref{tab:break}: B1 excess per back end on SMD, SMAP, MSL next to the AUC change. Current values: SMD W4A8 $+$\numBfourbit\pp{} (excess above $\delta$ in 90\% of runs), ESP-DL $+$\numBespdl\pp, INT8 at most $+0.3$\pp; SMAP INT8 $+$\numBsmap\pp, W4A8 $+9.5$\pp, ESP-DL $+11.2$\pp. Regenerate after the score cache is rebuilt with three threads.}
+
+\begin{table}[t]
+\centering
+\caption{\todo{Inherited threshold (B1), block split, $\alpha=0.05$: excess false-alarm rate in pp (share of runs above $\delta$, \%) and AUC of FP32 and of the back end. Source: \texttt{docs/results\_e4.txt} (B1 rows), \texttt{docs/results\_e3\_nasa.txt}, \texttt{results/ablation\_summary.csv} (AUC).}}
+\label{tab:break}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Back end & SMD & SMAP & MSL & AUC\\
+\midrule
+TFLite INT8 per-channel & \tbd & \tbd & \tbd & \tbd\\
+TFLite INT8 per-tensor & \tbd & \tbd & \tbd & \tbd\\
+TFLite W4A8 & \tbd & \tbd & \tbd & \tbd\\
+ONNX RT INT8 per-channel & \tbd & \tbd & \tbd & \tbd\\
+ONNX RT INT8 per-tensor & \tbd & \tbd & \tbd & \tbd\\
+ESP-DL ESP32-S3 & \tbd & \tbd & \tbd & \tbd\\
+ESP-DL ESP32-P4 & \tbd & \tbd & \tbd & \tbd\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Where Does Heterogeneity Come From?}
+\todo{Text for Table~\ref{tab:hw}: same TFLite model on emulated Cortex-M33 (CMSIS-NN) and emulated ESP32-S3 (ESP-NN): \numBitExact/\numBitExact{} scores identical to host TFLite (3 machines $\times$ 3 variants $\times$ 500 probes). ESP-DL runtime on emulated ESP32-S3 identical to the esp-ppq simulator when simulated one window at a time. Add the Pico~2~W row. Then one sentence on how much toolchains differ: ratio of ESP-DL shift to TFLite shift. Source: \texttt{docs/emulation.md}, \texttt{results/boards/}.}
+
+\begin{table}[t]
+\centering
+\caption{\todo{Hardware targets: scores identical to the host reference, flash, RAM, and work per inference. Emulated rows report executed instructions, which are not latency. Source: \texttt{docs/emulation.md}; Pico~2~W row from \texttt{firmware/emu/compare\_targets.py pico2 qemu-cortex-m33}.}}
+\label{tab:hw}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}L{2.9cm}rrrr@{}}
+\toprule
+Target & Identical & Flash & RAM & Per inference\\
+\midrule
+QEMU Cortex-M33, TFLM + CMSIS-NN & \tbd & \tbd & \tbd & \tbd\\
+QEMU ESP32-S3, TFLM + ESP-NN & \tbd & \tbd & \tbd & \tbd\\
+QEMU ESP32-S3, ESP-DL & \tbd & \tbd & \tbd & \tbd\\
+Pico~2~W (real board) & \tbd & \tbd & \tbd & \tbd\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Corrections With In-Domain Probes}
+\todo{Text for Table~\ref{tab:main}. Expected reading: every correction keeps the mean excess at or below $\delta$; B2m, Affine, CODA-J and CODA-conv reach the recall of B2; union-bound CODA loses about \numRecall\pp{} of recall at W4A8 and is the only method with at most 2\% of runs above $\delta$; B2 itself is above $\delta$ in 12--33\% of runs on W4A8 and ESP-DL, so this share mostly reflects calibration noise (Section~\ref{sec:theory}). Source: \texttt{docs/results\_e4.txt}, section ``blocks protocol, probes=cal, alpha=0.05, m=500''.}
+
+\begin{table*}[t]
+\centering
+\caption{\todo{SMD, block split, $\alpha=0.05$, $\delta=0.01$, $m=500$ in-domain probes, 140 runs. Each cell: mean excess false-alarm rate in pp (share of runs with excess above $\delta$, \%) / recall. Source: \texttt{docs/results\_e4.txt}, first section.}}
+\label{tab:main}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule
+Back end & B1 & B2 & B2m & MeanShift & Affine & CODA & CODA-J & CODA-conv\\
+\midrule
+TFLite INT8 per-channel & \tbd & \tbd & \tbd & \tbd & \tbd & \tbd & \tbd & \tbd\\
+TFLite INT8 per-tensor & \tbd & \tbd & \tbd & \tbd & \tbd & \tbd & \tbd & \tbd\\
+TFLite W4A8 & \tbd & \tbd & \tbd & \tbd & \tbd & \tbd & \tbd & \tbd\\
+ONNX RT INT8 per-channel & \tbd & \tbd & \tbd & \tbd & \tbd & \tbd & \tbd & \tbd\\
+ONNX RT INT8 per-tensor & \tbd & \tbd & \tbd & \tbd & \tbd & \tbd & \tbd & \tbd\\
+ESP-DL ESP32-S3 & \tbd & \tbd & \tbd & \tbd & \tbd & \tbd & \tbd & \tbd\\
+ESP-DL ESP32-P4 & \tbd & \tbd & \tbd & \tbd & \tbd & \tbd & \tbd & \tbd\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{Synthetic and Other-Machine Probes}
+\todo{Text for Table~\ref{tab:probes}. Expected reading: with synthetic probes only union-bound CODA keeps the mean excess at or below $\delta$ on all back ends (W4A8 $-2.2$\pp); Affine $+$\numAffineSynth\pp, MeanShift $+8.5$\pp, CODA-conv $+2.0$\pp{} at W4A8. Say plainly that the share of runs above $\delta$ for CODA rises to about 11\% on W4A8 and ESP-DL with synthetic probes. With other-machine probes every method fails at W4A8 (CODA $+$\numOtherFourbit\pp), because the shift depends on the input. Source: \texttt{docs/results\_e4.txt}, sections ``probes=synth'' and ``probes=other''.}
+
+\begin{table}[t]
+\centering
+\caption{\todo{Probe source, SMD, block split, $\alpha=0.05$, $m=500$: mean excess false-alarm rate in pp (share of runs above $\delta$, \%). B2m and CODA-J need in-domain probes and are absent. Source: \texttt{docs/results\_e4.txt}.}}
+\label{tab:probes}
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}llrrrr@{}}
+\toprule
+Back end & Probes & CODA & CODA-conv & MeanShift & Affine\\
+\midrule
+TFLite INT8 & synthetic & \tbd & \tbd & \tbd & \tbd\\
+ & other machine & \tbd & \tbd & \tbd & \tbd\\
+TFLite W4A8 & synthetic & \tbd & \tbd & \tbd & \tbd\\
+ & other machine & \tbd & \tbd & \tbd & \tbd\\
+ESP-DL S3 & synthetic & \tbd & \tbd & \tbd & \tbd\\
+ & other machine & \tbd & \tbd & \tbd & \tbd\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Drift}
+\todo{Text for Table~\ref{tab:drift}, time split. Host false-alarm rate is 0.37 at $\alpha=0.05$, so only the relative bound (G2) is tested. Expected reading with in-domain probes: B1 $+40.7$\pp{} at W4A8 and $+8.7$\pp{} on ESP-DL S3; union-bound CODA keeps the excess at or below $\delta$ in at least \numDriftOK\% of runs on every back end; CODA-J is above $\delta$ in 14--53\% of runs and B2m in 16--20\%. Also report the synthetic-probe rows under drift, where CODA's mean excess stays negative but 15--25\% of runs on W4A8 and ESP-DL are above $\delta$. Source: \texttt{docs/results\_e4.txt}, sections ``time protocol''.}
+
+\begin{table}[t]
+\centering
+\caption{\todo{Drift (SMD, time split, $\alpha=0.05$, $m=500$ in-domain probes): mean excess in pp (share of runs above $\delta$, \%). Source: \texttt{docs/results\_e4.txt}, section ``time protocol, probes=cal, alpha=0.05''.}}
+\label{tab:drift}
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Back end & B1 & B2m & Affine & CODA & CODA-J\\
+\midrule
+TFLite INT8 per-channel & \tbd & \tbd & \tbd & \tbd & \tbd\\
+TFLite W4A8 & \tbd & \tbd & \tbd & \tbd & \tbd\\
+ESP-DL ESP32-S3 & \tbd & \tbd & \tbd & \tbd & \tbd\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Probe Budget and Per-Device Reliability}
+\todo{Text and Fig.~\ref{fig:budget}: excess, share of runs above $\delta$, and recall against $m\in\{10,20,50,100,200,500\}$ for W4A8. Expected reading: B2m works from $m\ge20$ at $\alpha=0.05$; CODA needs $m\ge99$ and CODA-PAC $m\ge230$ at $\gamma=0.1$; share of runs above $\delta$ is at most 2\% for CODA and 12--41\% for recalibration-style methods, including B2. Add the block-quantile result if it is run. Source: \texttt{docs/results\_e4.txt}, sections ``by probe count m''.}
+
+\begin{figure}[t]
+\centering
+\fbox{\parbox[c][2.6cm][c]{0.9\columnwidth}{\centering\todo{Plot: x axis $m$ (log scale); y axis share of runs with excess above $\delta$ (left panel) and recall (right panel); one line per method (B2m, Affine, CODA, CODA-PAC, CODA-J, CODA-conv). Grayscale-safe line styles.}}}
+\caption{\todo{Probe budget on SMD, W4A8, block split, $\alpha=0.05$.}}
+\label{fig:budget}
+\end{figure}
+
+\subsection{Online Recalibration on the Device}
+\todo{Optional, baseline B3 (SMD, time split, $\alpha=0.05$). Expected reading: label-free streaming thresholds cut the false-alarm rate under drift from 37\% to 4--13\% and absorb quantization without probes, but window recall falls from 71\% to 33--43\% (sliding quantile) or 7--16\% (adaptive conformal inference), because the threshold rises during long anomalies; they exceed the host rate plus $\delta$ in 9--28\% of runs. A sliding quantile that is never allowed below $\tau_d$ keeps CODA's bound. Source: \texttt{docs/results\_online.md}, \texttt{results/e5\_online.csv}.}
+
+\subsection{Other Datasets, Detectors, and Ablations}
+\todo{SMAP and MSL with the telemetry-only score: B1 excess, CODA mean excess and share above $\delta$ (currently 3--4\% on SMAP, 7--18\% on MSL because calibration pools are small). Second detector, window length 32/64/128, width: one short table or two sentences. Source: \texttt{docs/results\_e3\_nasa.txt}, \texttt{results/ablation\_summary.csv}.}
+
+\subsection{On-Device Cost}
+\todo{Pico~2~W: latency per window in ms, tensor arena, flash; cost of CODA on the device is one stored float and no extra computation; time to score $m=500$ probes over serial. Refer to Table~\ref{tab:hw}.}
+
+%==============================================================================================
+\section{Discussion and Limitations}\label{sec:discussion}
+% Draft text follows the framing fixed on Dec 3; revise once the final numbers are in.
+\emph{Which fix to use.} \todo{Confirm each sentence against the final tables.} If in-domain normal windows can be scored by the back end and the deployment is stable, recalibrating on the probes is the simplest correct fix, and CODA-J gives the same recall with a stated bound. If the probes are synthetic, the union-bound CODA is the only compared method whose mean excess stays within $\delta$ on all back ends; realignment fails by up to \numAffineSynth\pp. If the test data have drifted from the calibration data, only the relative bound of Theorem~\ref{thm:rel} still applies. The union-bound CODA then keeps the excess within $\delta$ in at least \numDriftOK\% of runs, while CODA-J and recalibration on the probes, which rely on exchangeable calibration and test scores, exceed $\delta$ in \todo{14--53\%} of runs. If each back end must be reliable on its own, the union-bound CODA with the PAC rank is the choice.
+
+\emph{Cost.} The union bound is conservative. At 4 bits it loses about \numRecall\pp{} of recall against full recalibration, and Proposition~\ref{prop:makarov} shows that this cost cannot be removed without information on the joint law of score and shift.
+
+\emph{Limitations.} Probes from a different machine fail at 4 bits (mean excess $+$\numOtherFourbit\pp), because the shift depends on the input and condition~\eqref{eq:dom} does not hold; we know of no way to verify this condition without in-domain data. With synthetic probes the mean excess is controlled, but the share of runs above $\delta$ is higher than with in-domain probes. The share of runs above $\delta$ mostly reflects calibration noise, since full recalibration itself exceeds $\delta$ in 12--33\% of runs. When the toolchain has a bit-exact host simulator and the calibration data are available at provisioning time, full recalibration can be done on the host, and CODA is then needed only for drift and for per-device reliability. Our hardware evidence is emulation plus one physical board, and emulation gives no timing or energy figures. \todo{Add or remove limits after the final runs: NASA pools are small; one model family; the block quantile needs 99 probe blocks.}
+
+%==============================================================================================
+\section{Conclusion}
+\todo{Rewrite after the results are final. Draft:} A conformal threshold calibrated at full precision does not keep its false-alarm bound on quantized back ends, and AUC does not show the failure. The differences between deployments come from toolchains and bit widths, so one correction per back end is enough. CODA adds a conformal quantile of the measured score shift to the host threshold and bounds the device false-alarm rate by $\alpha+\delta$, and by the host rate plus $\delta$ under drift. This bound is the best possible from marginal information. Recalibration on in-domain probes remains the better choice when such probes exist and the data are stable. \todo{Future work: a test for shift dominance, more model families, a larger set of physical boards.}
+
+\section*{Reproducibility}
+Code, data scripts, firmware, emulation scripts, and theory notes: \url{https://github.com/as4193/CODA}. Seeds 0--4; Python 3.11 and TensorFlow 2.18, pinned in \texttt{requirements.lock}; datasets pinned by commit or archive snapshot with SHA-256 checksums; firmware toolchains and emulator versions pinned in \texttt{firmware/}. \todo{State the commit hash of the final results and the fixed thread count used for training.}
+
+\section*{AI Assistance Disclosure}
+\todo{Student to confirm before submission.} Claude (Anthropic) was used to write and debug code, run and summarize experiments, search and summarize literature, draft proofs, and draft this paper. I verified each reference against its source page, reviewed the code and the results, and checked the claims against the experiment outputs. I take responsibility for the content.
+
+\balance
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+\end{document}

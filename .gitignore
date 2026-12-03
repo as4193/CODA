@@ -35,3 +35,4 @@ reports/progress1/tables/
 firmware/emu/cortex_m33/coda_m33.elf
 firmware/emu/espdl/managed_components/
 firmware/emu/espdl/sdkconfig.esp32s3
+reports/final/*.pdf

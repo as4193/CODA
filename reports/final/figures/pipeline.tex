@@ -1,0 +1,22 @@
+% Fig. 1: CODA pipeline (TikZ only, grayscale-safe). Input from paper.tex inside figure*.
+\begin{tikzpicture}[node distance=0.5cm, >={Stealth[length=5pt]},
+  box/.style={draw, rounded corners=2pt, fill=black!6, align=center, font=\footnotesize,
+              minimum height=1.3cm, text width=2.75cm, inner sep=3pt},
+  note/.style={font=\scriptsize\itshape, align=center, text width=3.1cm, inner sep=1pt}]
+\node[box] (a) {Train FP32 detector;\\ calibrate $\tau$ on $n$\\ normal windows};
+\node[box, right=of a] (b) {Quantize the model\\ with the toolchain\\ of back end $d$};
+\node[box, right=of b] (c) {Score $m$ probes on\\ host and back end:\\ $\Delta_d = s_d - s$};
+\node[box, right=of c] (e) {$\hat q_d$ = conformal\\ $(1-\delta)$ quantile\\ of the $m$ shifts};
+\node[box, right=of e, fill=black!22] (f) {Deploy model and\\ $\tau_d=\tau+\hat q_d$\\ on devices};
+\draw[->] (a) -- (b);
+\draw[->] (b) -- (c);
+\draw[->] (c) -- (e);
+\draw[->] (e) -- (f);
+\draw[->, dashed] (a.north) -- ++(0,0.32) -| (f.north);
+\node[font=\scriptsize, anchor=south] at ($(c.north)+(0,0.32)$) {host threshold $\tau$ (computed once)};
+\node[note, below=0.12cm of a] {host, once;\\ calibration data stay here};
+\node[note, below=0.12cm of b] {once per back end};
+\node[note, below=0.12cm of c] {probes: in-domain,\\ synthetic, or other machine};
+\node[note, below=0.12cm of e] {finite if $m \ge 99$\\ at $\delta = 0.01$};
+\node[note, below=0.12cm of f] {$\mathrm{FAR}_d \le \alpha+\delta$;\\ $\le \mathrm{FAR}_{\mathrm{host}}+\delta$ under drift};
+\end{tikzpicture}
