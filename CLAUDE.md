@@ -60,6 +60,15 @@ See docs/literature_notes.md for related work, the gap, and the novelty check.
   14. NASA results (docs/results_e3_nasa.txt): SMAP B1 +3.9 pp even at INT8, +9.5 W4A8, +11.2 ESP-DL; CODA mean excess < 0, >delta in 3-4% runs. MSL CODA >delta in 7-18% (small pools).
   Next (Report 2, Week 12-13): buy boards and run on hardware; telemetry-only NASA score; block-level probe quantile; baseline B4 (Bysani realignment); PAC rank for per-device guarantee.
 
+## Deadlines (professor's announcement, seen Dec 3, 2026)
+- Final presentation: Thu Dec 10, 2026, 4-6 PM. Final report (6-8 page IEEE paper): Tue Dec 15, 2026.
+- Progress reports are skipped: the professor only cares about the final paper and final presentation now.
+- Professor allows SIMULATED hardware. Student has ONE real board (Raspberry Pi Pico 2 W); the ESP32-S3 never arrived.
+  Plan: real Pico 2 W (scores, latency, memory) + emulated ESP32-S3 (Espressif QEMU) + emulated Cortex-M (QEMU/Renode) + ESP-DL simulator.
+- Presentation format the professor wants: Intro 5%, Gap/Problem as a question 20%, Approach 50%, Evaluation 20%, Conclusion 5%;
+  explain plot axes, slide numbers n/N, little text, animations, nothing unexplained. Progress-1 deck: reports/progress1/slides/ (9 slides, scripts in notes).
+- Student wants to understand everything deeply (see my_guide/, not committed) and work carefully, not rushed.
+
 ## Milestones (from guidelines)
 Proposal W6 · Progress Report 1 W10 (literature, baseline, data pipeline) · Progress Report 2 W13 (core method, ablations) · Final 6–8 page IEEE paper + artifact + oral defense/demo W16.
 
