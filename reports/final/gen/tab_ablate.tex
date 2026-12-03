@@ -1,24 +1,22 @@
 \begin{table}[t]
 \centering
-\caption{Other detectors, settings and datasets ($\alpha=0.05$, block split, in-domain probes). B1: mean excess in pp. CODA: largest mean excess over the back ends (largest share of draws above $\delta$, \%).}
+\caption{Other detectors and settings, SMD, block split, $\alpha=0.05$, $m=500$ in-domain probes. B1: mean excess in pp. CODA: largest mean excess over the three back ends (largest share of draws above $\delta$, \%).}
 \label{tab:ablate}
 \scriptsize
 \setlength{\tabcolsep}{4pt}
-\begin{tabular}{@{}lrrrr@{}}
+\begin{tabular}{@{}lrrrrr@{}}
 \toprule
- & \multicolumn{3}{c}{B1} & CODA\\ \cmidrule(lr){2-4}
-Configuration & INT8 & W4A8 & ESP-DL & worst\\
+ & & \multicolumn{3}{c}{B1} & CODA\\ \cmidrule(lr){3-5}
+Configuration & Seeds & INT8 & W4A8 & ESP-DL & worst\\
 \midrule
-Conv AE (default), SMD & $+0.1$ & $+41.6$ & $+3.3$ & $-0.3$ (2)\\
-Dense AE, SMD & $+0.0$ & $+20.6$ & $+4.1$ & $-0.2$ (4)\\
-GRU AE, SMD & $+1.2$ & $+19.1$ & -- & $-0.9$ (1)\\
-LSTM AE, SMD & $+10.2$ & $+31.0$ & -- & $-2.2$ (2)\\
-Conv AE, window 32 & $+0.1$ & $+47.8$ & $+3.0$ & $-0.5$ (3)\\
-Conv AE, window 128 & $+0.2$ & $+46.7$ & $+4.2$ & $-0.2$ (3)\\
-Conv AE, width 16 & $+0.1$ & $+29.3$ & $+3.0$ & $-0.3$ (3)\\
-Conv AE, width 64 & $+0.2$ & $+47.4$ & $+4.8$ & $-0.3$ (2)\\
-Conv AE, SMAP & $+2.8$ & $+7.8$ & $+15.1$ & $-0.9$ (6)\\
-Conv AE, MSL & $+1.5$ & $+6.4$ & $+7.1$ & $-1.2$ (6)\\
+Conv AE (default) & 5 & $+0.1$ & $+41.6$ & $+3.3$ & $-0.3$ (2)\\
+Dense AE & 5 & $+0.0$ & $+20.6$ & $+4.1$ & $-0.2$ (4)\\
+GRU AE & 3 & $+1.2$ & $+19.1$ & -- & $-0.9$ (1)\\
+LSTM AE & 2 & $+10.2$ & $+31.0$ & -- & $-2.2$ (2)\\
+Conv AE, window 32 & 2 & $+0.1$ & $+47.8$ & $+3.0$ & $-0.5$ (3)\\
+Conv AE, window 128 & 2 & $+0.2$ & $+46.7$ & $+4.2$ & $-0.2$ (3)\\
+Conv AE, width 16 & 2 & $+0.1$ & $+29.3$ & $+3.0$ & $-0.3$ (3)\\
+Conv AE, width 64 & 2 & $+0.2$ & $+47.4$ & $+4.8$ & $-0.3$ (2)\\
 \bottomrule
 \end{tabular}
 \end{table}
