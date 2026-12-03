@@ -30,6 +30,11 @@ scripts/get_smd.sh && scripts/get_nasa.sh          # pinned, with checksums
 # compare corrections and build report tables
 .venv/bin/python experiments/e3_correction.py results/scores_blocks
 .venv/bin/python experiments/make_tables.py results/e3_scores_blocks.csv reports/progress1/tables
+
+# ablations (docs/results_ablations.md): NASA telemetry score, dense / GRU / LSTM detectors,
+# window length, width; cache_scores.py options --score --model --window --width
+scripts/run_ablations.sh all
+.venv/bin/python experiments/summarize_ablations.py --update docs/results_ablations.md
 ```
 On boards: see `docs/hardware.md` (flash once, then `scripts/board_probe.py --port ...`).
 
