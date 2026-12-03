@@ -13,13 +13,13 @@ Every scorer returns reconstruction MSE of the dequantized output vs the float i
 exactly like coda.model.score_from_recon (same `channels` option).
 
 Model coverage (runtimes_for): conv and dense autoencoders run on all four. The unrolled
-recurrent autoencoders (lstm, gru) run on none of them as a full-integer model:
+recurrent autoencoders (lstm, gru) are cached on none of them:
   ONNX Runtime  static quantization keeps Tanh (and Sub for GRU) in float32, because the CPU
-                provider has no integer kernel for them; the result is a mixed model.
+                provider has no integer kernel for them: a mixed model, not full integer.
   ESP-DL        export needs batch 1 and onnxsim folds the batch-1 transposes into Reshapes,
-                so the simulator runs one window at a time (about 0.25 s per window), and
-                the quantized scores are unusable.
-Evidence: experiments/probe_recurrent_backends.py, docs/results_ablations.md.
+                so the simulator runs one window at a time: more than an hour per cached
+                run and target.
+Numbers: experiments/probe_recurrent_backends.py, docs/results_ablations.md.
 """
 import contextlib
 import io
@@ -143,11 +143,15 @@ def espdl(model: tf.keras.Model, representative: np.ndarray, target: str = "esp3
         with torch.no_grad():
             return ex.forward(torch.from_numpy(x))[0].numpy()
 
-    if patched:  # the batched simulator must agree with one window at a time
+    batch = 512
+    if patched:  # the batched simulator must agree with one window at a time; else go one by one
         x = np.ascontiguousarray(representative[:4], dtype=np.float32)
-        if not np.array_equal(predict(x), np.concatenate([predict(x[i:i + 1]) for i in range(len(x))])):
-            raise RuntimeError("esp-ppq simulator: batched output differs from batch 1")
-    return Scorer(predict, nbytes, batch=512)
+        try:
+            ok = np.array_equal(predict(x), np.concatenate([predict(x[i:i + 1]) for i in range(len(x))]))
+        except Exception:  # noqa: BLE001  (e.g. unrolled recurrent graphs: batch-1 transposes)
+            ok = False
+        batch = 512 if ok else 1
+    return Scorer(predict, nbytes, batch=batch)
 
 
 def build(name: str, model: tf.keras.Model, representative: np.ndarray, channels=None) -> Scorer:

@@ -116,6 +116,22 @@ def test_int8_and_runtime_scorers_use_channels():
     assert runtimes_for("lstm") == () and runtimes_for("gru") == ()
 
 
+def test_espdl_simulator_batches_dense_model():
+    """Dense model: Reshape batch dims are freed after export and batched = one window at a time."""
+    import tensorflow as tf
+    from coda import model as M
+    from coda.runtimes import espdl
+    tf.keras.utils.set_random_seed(0)
+    rng = np.random.default_rng(0)
+    x = rng.uniform(0, 1, size=(24, 8, 5)).astype(np.float32)
+    scorer = espdl(M.build_model("dense", 8, 5, 8), x[:16], target="esp32s3")
+    assert scorer.batch == 512
+    one = np.concatenate([scorer.recon(x[i:i + 1]) for i in range(len(x))])
+    assert np.array_equal(scorer.recon(x), one)
+    conv = espdl(M.build_model("conv", 8, 5, 8), x[:16], target="esp32s3")
+    assert conv.batch == 512  # conv graph: no Reshape, nothing patched
+
+
 def test_threads_pinned_in_fresh_process():
     """cache_scores.fix_threads pins 3 intra-op threads when called before any TensorFlow op."""
     code = ("import sys; sys.path.insert(0, sys.argv[1]); import cache_scores as cs, tensorflow as tf; "
