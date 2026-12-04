@@ -162,3 +162,7 @@ Words of the script per slide, without the header line, the timing plan, stage d
 | Total | 15:00 | 2818 | 20:07 | +5:07 | 111 |
 
 The script is about 5 minutes longer than the 15-minute plan, before pauses for clicks and pointing. Most over plan: slide 3 (+0:52), slide 11 (+0:49), slide 8 (+0:45), slide 13 (+0:43), slide 2 (+0:39), slide 4 (+0:34), slide 14 (+0:29). The fixes of this check added about 60 words in total (mostly slides 12 and 13). Nothing was cut.
+
+## Update, Dec 4 (after the check): talk length is 10 minutes
+
+The student confirmed a 10-minute talk followed by questions. The spoken lines (the "(Before clicking)" and CLICK lines) were cut from 2,818 to about 1,320 words = 9:20 at 140 wpm. The slides did not change. No number was dropped: every detail removed from the spoken lines moved to an "IF ASKED" line on the same slide. The timing table above describes the old 15-minute scripts. New plan: Intro 0:25, Problem 2:20, Approach 3:50, Evaluation 2:10, Conclusion 0:35. The notes of slide 1 hold the checkpoints and the three lines to shorten first when late.
