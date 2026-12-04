@@ -75,7 +75,9 @@ E4_COLS = ["run", "variant", "alpha", "source", "m", "method", "host_far", "far"
 E5_METHODS = {"Host": "Host", "SQ": "SQ-W2000", "ACIh": "ACI-host-g0.005", "ACId": "ACI-dev-W2000-g0.005"}
 E6_POOLS = [("cal", "in-domain"), ("held", "reserve pool"), ("var1", "VAR(1)"), ("ar1", "AR(1)"),
             ("other", "other machine")]
-TABLES = ["e4", "e5", "e6", "e6_cells", "e6_fd", "auc", "dominance", "splits", "models", "deltas"]
+# stronger 4-bit models (docs/results_w4better.md): clipping range searched for weight MSE; fine-tuned weights
+W4_FOLDER, W4S = "scores_blocks_w4better", ["w4a8-mse", "w4a8-qat"]
+TABLES = ["e4", "e5", "e6", "e6_cells", "e6_fd", "auc", "dominance", "splits", "models", "deltas", "w4", "w4_auc"]
 
 
 # =============================================================================== stage 1: extract
@@ -232,6 +234,18 @@ def extract() -> dict:
     t["auc"], t["dominance"], t["splits"] = pd.DataFrame(auc), pd.DataFrame(dom), pd.DataFrame(splits)
     t["deltas"] = pd.DataFrame(dsens)
 
+    w4 = pd.read_csv(RES / f"e4_{W4_FOLDER}.csv", usecols=E4_COLS)
+    keep = w4.variant.isin(W4S) & w4.alpha.isin([ALPHA, ALPHA_LOW]) & (
+        ((w4.source == "-") & w4.method.isin(["B1", "B2"])) |
+        ((w4.source == "cal") & (w4.m == M_MAIN) & (w4.method == "CODA")))
+    t["w4"] = w4[keep].sort_values(["alpha", "variant", "method", "run"])
+    w4auc = []
+    for f in sorted(glob.glob(str(RES / W4_FOLDER / "*.npz"))):
+        z = np.load(f)
+        w4auc += [{"run": Path(f).stem, "variant": v, "auc": _auc(z[f"{v}/test_all"], z["test_win_labels"])}
+                  for v in ["fp32"] + W4S]
+    t["w4_auc"] = pd.DataFrame(w4auc)
+
     ab = pd.read_csv(RES / "ablation_summary.csv")            # parameter counts and model file sizes
     ab = ab[(ab.variant == "int8-pc") & ab.config.isin(["conv (default)", "dense"])]
     t["models"] = ab[["config", "n_params", "kb"]].drop_duplicates("config").sort_values("config")
@@ -278,7 +292,8 @@ def export(t: dict):
         "Compact inputs of the final paper, written by `experiments/make_final.py --export` from `results/`\n"
         "(git-ignored). `experiments/make_final.py` rebuilds `reports/final/gen/` from these files when\n"
         "`results/` is absent. Run-level slices: e4 (method comparison), e5 (online baseline), e6 (probe\n"
-        "sources), auc, dominance (shift-dominance check), splits (windows per split), models, boards.json.\n")
+        "sources), auc, dominance (shift-dominance check), splits (windows per split), models, deltas (delta\n"
+        "sensitivity), w4 and w4_auc (stronger 4-bit models), boards.json.\n")
     size = sum(p.stat().st_size for p in DATA.iterdir())
     print(f"exported {len(TABLES) + 1} files to {DATA} ({size / 1e6:.2f} MB)")
 
@@ -669,6 +684,34 @@ def build(t: dict):
     sp = sp[sp.folder == "scores_blocks"]
     k_max = int((sp.n_cal // 65).max())                     # 128-step blocks, 64-step windows: 65 windows each
     N.f("BlockDeltaMin", 100 / (k_max + 1), 1)               # smallest delta with a finite block correction
+
+    # ---- stronger 4-bit models (block split): the host threshold still comes from the original FP32 model
+    w4 = t["w4"]
+    w5, w1 = w4[w4.alpha == ALPHA], w4[w4.alpha == ALPHA_LOW]
+    for v, tag in (("w4a8-mse", "Mse"), ("w4a8-qat", "Qat")):
+        b1, b2, c = (rows_of(w5, v, m_) for m_ in ("B1", "B2", "CODA"))
+        assert list(b1.run) == list(b2.run) == list(c.run) and len(c) == n_runs
+        N.f(f"{tag}B", 100 * b1.excess.mean())
+        N.ci(f"{tag}BCI", *(100 * x for x in boot_ci(b1.run, b1.excess)))
+        N.f(f"{tag}BViol", 100 * b1.xviol.mean(), 0)
+        N.i(f"{tag}BMach", machines_above(b1.run, b1.excess))
+        N.f(f"{tag}BtwoViol", 100 * b2.xviol.mean(), 0)
+        N.f(f"{tag}CodaViol", 100 * c.xviol.mean())
+        gap = b2.recall.to_numpy() - c.recall.to_numpy()
+        N.f(f"{tag}Recall", 100 * gap.mean())
+        N.ci(f"{tag}RecallCI", *(100 * x for x in boot_ci(c.run, gap)))
+        assert b1.excess.mean() > DELTA and c.excess.mean() < 0          # "still breaks", "CODA holds"
+        assert rows_of(w1, v, "CODA").excess.mean() < 0
+    N.f("WfourCodaViolMax", max(100 * rows_of(w5, v, "CODA").xviol.mean() for v in W4S))
+    N.f("QatFactor", stat(smd, "w4a8", "B1")[0] / (100 * rows_of(w5, "w4a8-qat", "B1").excess.mean()), 0)
+    qb, qb2 = rows_of(w5, "w4a8-qat", "B1"), rows_of(w5, "w4a8-qat", "B2")
+    assert qb.xviol.mean() > 2 * qb2.xviol.mean()                        # more than calibration noise
+    assert 100 * (qb2.recall.mean() - rows_of(w5, "w4a8-qat", "CODA").recall.mean()) <= 5   # recall target met
+    N.f("LowQatB", 100 * rows_of(w1, "w4a8-qat", "B1").excess.mean())
+    N.f("LowQatBViol", 100 * rows_of(w1, "w4a8-qat", "B1").xviol.mean(), 0)
+    wa = t["w4_auc"].pivot(index="run", columns="variant", values="auc").mean()
+    N.f("QatAuc", wa["w4a8-qat"], 3), N.f("QatAucHost", wa["fp32"], 3)
+    assert abs(wa["w4a8-qat"] - wa["fp32"]) <= 0.002                     # "unchanged mean AUC"
 
     # ---- online baseline B3 (time split)
     e5 = t["e5"]
