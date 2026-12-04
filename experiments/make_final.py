@@ -62,10 +62,10 @@ CONFIGS = [("Conv AE (default)", "scores_blocks", M_MAIN, 64, 128, True),
            ("Dense AE", "scores_blocks_dense", M_MAIN, 64, 128, True),
            ("GRU AE", "scores_blocks_gru", M_MAIN, 64, 128, True),
            ("LSTM AE", "scores_blocks_lstm", M_MAIN, 64, 128, True),
-           ("Conv AE, window 32", "scores_blocks_w32", M_MAIN, 32, 128, True),
-           ("Conv AE, window 128", "scores_blocks_w128", M_MAIN, 128, 256, True),
-           ("Conv AE, width 16", "scores_blocks_width16", M_MAIN, 64, 128, True),
-           ("Conv AE, width 64", "scores_blocks_width64", M_MAIN, 64, 128, True),
+           ("Conv AE, window 32", "scores_blocks_w32", M_MAIN, 32, 128, False),
+           ("Conv AE, window 128", "scores_blocks_w128", M_MAIN, 128, 256, False),
+           ("Conv AE, width 16", "scores_blocks_width16", M_MAIN, 64, 128, False),
+           ("Conv AE, width 64", "scores_blocks_width64", M_MAIN, 64, 128, False),
            ("Conv AE, SMAP", "scores_smap_blocks_tel", M_NASA, 64, 128, False),   # rows of Table II
            ("Conv AE, MSL", "scores_msl_blocks_tel", M_NASA, 64, 128, False)]
 E4_METHODS = ["B1", "B2", "B2+", "B2m", "MeanShift", "Affine", "CODA", "CODA-PAC", "CODA-J", "CODA-conv"]
@@ -862,9 +862,14 @@ def build(t: dict):
     N.i("LstmRuns", lstm.run.nunique())
     N.f("GruInt", stat(gru, "int8-pc", "B1")[0])
     N.f("GruIntViol", stat(gru, "int8-pc", "B1")[1], 0)
-    four = [stat(e4(f), "w4a8", "B1")[0] for _, f, *_ , it in CONFIGS if it]
+    smd_cfg = [f for _, f, *_ in CONFIGS if f.startswith("scores_blocks")]
+    four = [stat(e4(f), "w4a8", "B1")[0] for f in smd_cfg]
     N.f("AblFourMin", min(four), 0)
     N.f("AblFourMax", max(four), 0)
+    shape = [stat(e4(f), "w4a8", "B1")[0] for _, f, *_, it in CONFIGS if not it and f in smd_cfg]   # not in the table
+    N.f("AblShapeFourMin", min(shape), 0)
+    N.f("AblShapeFourMax", max(shape), 0)
+    N.i("AblShapeSeeds", seeds["scores_blocks_w32"])
     # split sizes
     per_block = {f: blk - win + 1 for _, f, _, win, blk, _ in CONFIGS}      # windows per block (stride 1)
     wpb = per_block["scores_blocks"]
