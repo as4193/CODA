@@ -73,11 +73,13 @@ E4_COLS = ["run", "variant", "alpha", "source", "m", "method", "host_far", "far"
            "inf", "kendall"]
 # online baseline (results/e5_online.csv): method names of experiments/e5_online.py
 E5_METHODS = {"Host": "Host", "SQ": "SQ-W2000", "ACIh": "ACI-host-g0.005", "ACId": "ACI-dev-W2000-g0.005"}
+# CODA with an online floor (results/e8_drift.csv, experiments/e8_drift.py): max(CODA threshold, tracker)
+E8_METHODS = ["CODA", "Track", "MAX-Track"]
 E6_POOLS = [("cal", "in-domain"), ("held", "reserve pool"), ("var1", "VAR(1)"), ("ar1", "AR(1)"),
             ("other", "other machine")]
 # stronger 4-bit models (docs/results_w4better.md): clipping range searched for weight MSE; fine-tuned weights
 W4_FOLDER, W4S = "scores_blocks_w4better", ["w4a8-mse", "w4a8-qat"]
-TABLES = ["e4", "e5", "e6", "e6_cells", "e6_fd", "auc", "dominance", "splits", "models", "deltas", "w4", "w4_auc"]
+TABLES = ["e4", "e5", "e6", "e6_cells", "e6_fd", "auc", "dominance", "splits", "models", "deltas", "w4", "w4_auc", "e8"]
 
 
 # =============================================================================== stage 1: extract
@@ -233,6 +235,11 @@ def extract() -> dict:
                            "n_test_normal": len(z["fp32/test_normal"])})
     t["auc"], t["dominance"], t["splits"] = pd.DataFrame(auc), pd.DataFrame(dom), pd.DataFrame(splits)
     t["deltas"] = pd.DataFrame(dsens)
+
+    e8 = pd.read_csv(RES / "e8_drift.csv", usecols=["run", "variant", "alpha", "method", "far", "excess", "xviol",
+                                                    "recall_win", "recall_evt"])
+    e8 = e8[(e8.alpha == ALPHA) & e8.variant.isin(V3) & e8.method.isin(E8_METHODS)]
+    t["e8"] = e8.drop(columns="alpha").sort_values(["method", "variant", "run"])
 
     w4 = pd.read_csv(RES / f"e4_{W4_FOLDER}.csv", usecols=E4_COLS)
     keep = w4.variant.isin(W4S) & w4.alpha.isin([ALPHA, ALPHA_LOW]) & (
@@ -735,6 +742,27 @@ def build(t: dict):
     N.f("OnlineOverMax", max(over), 0)
     N.i("OnlineWindow", 2000)
     assert E5_METHODS["SQ"].endswith(f"W{N.d['OnlineWindow']}")
+
+    # ---- CODA with an online floor (time split): threshold max(tau_d, online tracker)
+    e8 = t["e8"]
+
+    def o8(method, v):
+        return e8[(e8.method == method) & (e8.variant == v)].sort_values("run")
+
+    for v in V3:                                              # alarms are a subset of CODA's in every run
+        fl, c = o8("MAX-Track", v), o8("CODA", v)
+        assert list(fl.run) == list(c.run) and len(fl) == n_runs
+        assert (fl.far.to_numpy() <= c.far.to_numpy() + 1e-12).all()
+        assert fl.far.mean() <= ALPHA
+    for tag, meth in (("Floor", "MAX-Track"), ("FloorCoda", "CODA"), ("FloorTrack", "Track")):
+        N.f(f"{tag}FarMin", 100 * min(o8(meth, v).far.mean() for v in V3), 0 if meth == "CODA" else 1)
+        N.f(f"{tag}FarMax", 100 * max(o8(meth, v).far.mean() for v in V3), 0 if meth == "CODA" else 1)
+        N.f(f"{tag}RecMin", 100 * min(o8(meth, v).recall_win.mean() for v in V3), 0)
+        N.f(f"{tag}RecMax", 100 * max(o8(meth, v).recall_win.mean() for v in V3), 0)
+        N.f(f"{tag}OverMin", 100 * min(o8(meth, v).xviol.mean() for v in V3), 0 if meth == "Track" else 1)
+        N.f(f"{tag}OverMax", 100 * max(o8(meth, v).xviol.mean() for v in V3), 0 if meth == "Track" else 1)
+    lost = [100 * (o8("Track", v).recall_win.to_numpy() - o8("MAX-Track", v).recall_win.to_numpy()).mean() for v in V3]
+    N.f("FloorLostMin", min(lost), 0), N.f("FloorLostMax", max(lost), 0)
 
     # ---- probe budget: ranks, minimum m, and the figure (W4A8, in-domain)
     k_plain = math.ceil((M_MAIN + 1) * (1 - DELTA))
