@@ -239,6 +239,9 @@ def extract() -> dict:
     bdir = RES / "boards"
     paths = [p for p in sorted(bdir.glob("*.json")) if p.name.startswith(("qemu-", "pico2"))]
     t["boards"] = [_board_summary(p, bdir) for p in paths]
+    if not t["boards"]:                                       # no board/emulator runs here (e.g. Docker "full")
+        print(f"note: no board JSONs in {bdir}; hardware table from {DATA.relative_to(ROOT)}/boards.json")
+        t["boards"] = json.loads((DATA / "boards.json").read_text())
     return t
 
 
