@@ -40,3 +40,4 @@ reports/final/*.bbl
 reports/final/*.aux
 reports/final/*.blg
 reports/final/*.log
+~$*
