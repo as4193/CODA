@@ -20,6 +20,12 @@ order; the defaults reproduce the paths and scores above):
   --window L          window length; block length = max(128, 2 L)                     _w<L>
   --width W           layer width of the model (conv bottleneck = W / 4)              _width<W>
 Each file also stores n_params and bytes_<back end> (deployed model size).
+
+--extra-variants w4a8-mse,w4a8-qat (coda.quantize.W4_VARIANTS): stronger 4-bit models. Writes to
+<folder>_w4better (e.g. results/scores_blocks_w4better) with fp32, int8-pc and w4a8 (reference,
+same arrays as the default cache) plus the given variants, TFLite back end only (no other
+runtimes). Host (fp32) scores and hence tau come from the original FP32 model in every case;
+w4a8-qat fine-tunes a copy on the fit data only to produce the device model.
 Results go to results/ of this checkout, or to $CODA_RESULTS / --results if given.
 TensorFlow always runs with 3 intra-op threads here: training is bit-reproducible only for a
 fixed thread count (before, one-worker runs used TensorFlow's default count).
@@ -41,12 +47,13 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from coda.data import BLOCK, entities, load_entity, make_splits, split_entity, windows  # noqa: E402
 from coda.model import MODELS, SCORE_CHANNELS, build_model, score_fp32, train  # noqa: E402
-from coda.quantize import VARIANTS, convert, score_int8  # noqa: E402
+from coda.quantize import VARIANTS, W4_VARIANTS, convert, score_int8  # noqa: E402
 from coda.runtimes import build as build_runtime, runtimes_for  # noqa: E402
 
 N_REPRESENTATIVE = 500
 N_POOL = 2000
 RESULTS = Path(os.environ.get("CODA_RESULTS") or ROOT / "results")
+REFERENCE_VARIANTS = ("int8-pc", "w4a8")  # kept next to --extra-variants for comparison
 TF_THREADS = 3  # trained weights are bit-reproducible only for a fixed intra-op thread count
 
 
@@ -76,18 +83,19 @@ def block_for(window: int) -> int:
 
 
 def folder(dataset: str, protocol: str, score: str = "all", model: str = "conv", window: int = 64,
-           width: int = 32) -> str:
+           width: int = 32, extra: bool = False) -> str:
     """Output folder name; all defaults give the original scores_<protocol> / scores_<dataset>_<protocol>."""
     tag = protocol if dataset == "smd" else f"{dataset}_{protocol}"
     tag += "_tel" if score == "telemetry" else ""
     tag += "" if model == "conv" else f"_{model}"
     tag += "" if window == 64 else f"_w{window}"
     tag += "" if width == 32 else f"_width{width}"
+    tag += "_w4better" if extra else ""
     return f"scores_{tag}"
 
 
 def run(machine: str, seed: int, out: Path, protocol: str, score: str = "all", model_kind: str = "conv",
-        window: int = 64, width: int = 32):
+        window: int = 64, width: int = 32, extra_variants=()):
     """`machine`: an entity as in coda.data (SMD machine name or "smap/A-1")."""
     fix_threads()
     t0 = time.time()
@@ -109,12 +117,13 @@ def run(machine: str, seed: int, out: Path, protocol: str, score: str = "all", m
     arrs = {"test_win_labels": s.test_win_labels, "n_params": model.count_params()}
     for k, x in data.items():
         arrs[f"fp32/{k}"] = score_fp32(model, x, channels=ch)
-    for v in VARIANTS:
-        tfl = convert(model, rep, v)
+    variants = REFERENCE_VARIANTS + tuple(extra_variants) if extra_variants else VARIANTS
+    for v in variants:
+        tfl = convert(model, rep, v, fit=s.fit, seed=seed)
         arrs[f"bytes_{v}"] = len(tfl)
         for k, x in data.items():
             arrs[f"{v}/{k}"] = score_int8(tfl, x, channels=ch)
-    for rt in runtimes_for(model_kind):
+    for rt in () if extra_variants else runtimes_for(model_kind):
         scorer = build_runtime(rt, model, rep, channels=ch)
         arrs[f"bytes_{rt}"] = scorer.model_bytes
         for k, x in data.items():
@@ -135,14 +144,21 @@ def main():
     ap.add_argument("--model", choices=MODELS, default="conv")
     ap.add_argument("--window", type=int, default=64)
     ap.add_argument("--width", type=int, default=32)
+    ap.add_argument("--extra-variants", default="",
+                    help=f"comma-separated subset of {','.join(W4_VARIANTS)}; output folder gets _w4better")
     ap.add_argument("--results", type=Path, default=RESULTS, help="results folder (default: $CODA_RESULTS or results/)")
     ap.add_argument("--worker", type=int, default=0)
     ap.add_argument("--workers", type=int, default=1)
     args = ap.parse_args()
     if args.score == "telemetry" and args.dataset == "smd":
         ap.error("--score telemetry is for smap/msl (SMD has no telemetry channel)")
+    extra = tuple(v for v in args.extra_variants.split(",") if v)
+    for v in extra:
+        if v not in W4_VARIANTS:
+            ap.error(f"--extra-variants: {v} not in {W4_VARIANTS}")
     fix_threads()  # always, also with one worker: the thread count changes the trained weights
-    out = args.results / folder(args.dataset, args.protocol, args.score, args.model, args.window, args.width)
+    out = args.results / folder(args.dataset, args.protocol, args.score, args.model, args.window, args.width,
+                                bool(extra))
     out.mkdir(parents=True, exist_ok=True)
     pre = "" if args.dataset == "smd" else f"{args.dataset}/"
     logging.basicConfig(format="%(message)s")
@@ -156,7 +172,7 @@ def main():
     jobs = [(m, s) for m in ents for s in args.seeds]
     for m, seed in jobs[args.worker::args.workers]:
         if not (out / f"{split_entity(m)[1]}_seed{seed}.npz").exists():
-            run(m, seed, out, args.protocol, args.score, args.model, args.window, args.width)
+            run(m, seed, out, args.protocol, args.score, args.model, args.window, args.width, extra)
 
 
 if __name__ == "__main__":
