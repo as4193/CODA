@@ -269,13 +269,17 @@ def example_scores():
     return z, tau
 
 
+SHIFT_AX = (0.1, 0.25, 0.88, 0.57)       # axes boxes (figure fractions); the slides align annotations to them
+MAIN_AX = (0.14, 0.24, 0.72, 0.66)
+
+
 def fig_shift(stem, w, h):
     """Slide 3: computer scores (gray), chip scores (coral), copied tau (white dashed). 3 layers."""
     z, tau = example_scores()
     host, dev = z["fp32/test_normal"] * 1e3, z["w4a8/test_normal"] * 1e3
     bins = np.linspace(0, np.quantile(dev, 0.995) * 1.1, 46)
     fig = plt.figure(figsize=(w, h))
-    ax = fig.add_axes((0.08, 0.2, 0.9, 0.62))
+    ax = fig.add_axes(SHIFT_AX)
     _, _, ph = ax.hist(host, bins, color=HEX["ref"])
     _, _, pd = ax.hist(dev, bins, color=HEX["problem"])
     top = ax.get_ylim()[1]
@@ -315,7 +319,7 @@ def fig_when(stem, w, h):
             ("8-bit, LSTM model", "LstmInt"), ("4-bit", "Bfourbit")]
     xmax = 14
     fig = plt.figure(figsize=(w, h))
-    ax = fig.add_axes((0.25, 0.23, 0.72, 0.71))
+    ax = fig.add_axes((0.25, 0.25, 0.73, 0.69))
     n = len(rows)
     lay0, lay1 = [], []
     for i, (lab, key) in enumerate(rows):
@@ -350,7 +354,7 @@ def fig_probes(stem, w, h):
             ("other machine", "another machine")]
     xmin, xmax = -5, 17
     fig = plt.figure(figsize=(w, h))
-    ax = fig.add_axes((0.23, 0.25, 0.75, 0.69))
+    ax = fig.add_axes((0.20, 0.30, 0.78, 0.64))
     n = len(srcs)
     layers = [[], [], []]
     for i, (key, lab) in enumerate(srcs):
@@ -387,7 +391,7 @@ def fig_main(stem, w, h):
     b = [t[k] for k, _ in BACKENDS]
     ymin, ymax = -5, 9
     fig = plt.figure(figsize=(w, h))
-    ax = fig.add_axes((0.13, 0.17, 0.72, 0.7))
+    ax = fig.add_axes(MAIN_AX)
     x = np.arange(3)
     bw = 0.3
     lay = [[], []]
@@ -559,18 +563,179 @@ def display(slide, d, reading, color=INK, size=44):
     return fill_text(sh, reading, size=size, color=color)
 
 
-# ------------------------------------------------------------------ pptx: slide frame, notes, animation
-def frame(prs, section, title, n, light=False, title_size=44):
+# ------------------------------------------------------------------ LAYOUT SYSTEM (every slide uses it)
+# Page 13.333 x 7.5 in. Margins: 0.75 left/right, 0.55 top, 0.5 bottom. 12 columns, 0.25 in gutter.
+# Vertical rhythm (fixed y, inches): section label 0.55 · title 0.85 · body 1.85 to 5.75 · takeaway rule 5.97,
+# takeaway text 6.10 · footer "n / N" 6.75 (ends at 7.0 = page minus bottom margin).
+# Spacing scale: S1 0.12 (label to its element) · S2 0.25 (items of one group) · S3 0.5 (between groups).
+# Type: title 40 · in-body heading 32 · body 24 · labels 22 (minimum) · takeaway 24 · big numbers HERO 88 / MID 60.
+# Templates: A visual left + text right (text block centered on the visual) · B metric row (numbers in equal column
+# spans, label directly under, left edges aligned) · C chart (cols 1-12, or 1-8 + one annotation column 9-12)
+# · D statement. Content slides end in the takeaway band; the slide's message is always there.
+PAGE_W, PAGE_H = 13.333, 7.5
+ML, MR, MT, MB = 0.75, 0.75, 0.55, 0.5
+NCOL, GUT = 12, 0.25
+COLW = (PAGE_W - ML - MR - (NCOL - 1) * GUT) / NCOL          # 0.757 in
+Y_SEC, Y_TITLE, Y_BODY, Y_BODY_END = 0.55, 0.85, 1.85, 5.75
+Y_RULE, Y_TAKE, Y_FOOT = 5.97, 6.10, 6.75
+BODY_H = Y_BODY_END - Y_BODY
+S1, S2, S3 = 0.12, 0.25, 0.5
+TITLE_PT, HEAD_PT, BODY_PT, LABEL_PT, TAKE_PT = 40, 32, 24, 22, 24
+HERO, MID = 88, 60
+
+
+def cx(c):
+    """Left edge of column c (1-based)."""
+    return ML + (c - 1) * (COLW + GUT)
+
+
+def cr(c):
+    """Right edge of column c."""
+    return cx(c) + COLW
+
+
+def span(c1, c2):
+    """Width of columns c1..c2 including the gutters between them."""
+    return cr(c2) - cx(c1)
+
+
+def num_h(size):
+    """Height of a one-line big-number box; the label box starts right below it."""
+    return size / 72 * 1.18
+
+
+_FONT_FILE = "/System/Library/Fonts/Avenir Next.ttc"
+
+
+def text_w(s, size, bold=False):
+    """Rendered width (in) of a one-line string in Avenir Next (for leader lines and operators)."""
+    try:
+        from PIL import ImageFont
+        f = ImageFont.truetype(_FONT_FILE, int(size * 10), index=0 if bold else 7)
+        return f.getlength(s) / 720
+    except Exception:
+        return len(s) * size / 72 * (0.62 if bold else 0.55)
+
+
+def line_h(size):
+    """Line height (in) LibreOffice/PowerPoint give Avenir Next at single spacing (ascent + descent)."""
+    try:
+        from PIL import ImageFont
+        a, d = ImageFont.truetype(_FONT_FILE, 1000, index=7).getmetrics()
+        return size / 72 * (a + d) / 1000
+    except Exception:
+        return size / 72 * 1.37
+
+
+def n_lines(s, size, width, bold=False):
+    """Greedy word-wrap line count of one paragraph."""
+    words, lines, cur = s.split(" "), 1, ""
+    for w in words:
+        trial = (cur + " " + w).strip()
+        if cur and text_w(trial, size, bold) > width:
+            lines, cur = lines + 1, w
+        else:
+            cur = trial
+    return lines
+
+
+def drw(sh):
+    """Mark a shape as part of a drawing or chart: exempt from column snapping (not from the margins)."""
+    sh.name = "drw " + sh.name
+    return sh
+
+
+def frame(prs, section, title, n, light=False):
     s = prs.slides.add_slide(prs.slide_layouts[6])
     bg = s.background.fill
     bg.solid()
     bg.fore_color.rgb = L_BG if light else BG
     gray = L_GRAY if light else GRAY
-    text(s, 0.9, 0.5, 6, 0.3, [(section.upper(), {"spc": 300})], size=13, font=DEMI, color=gray)
+    text(s, cx(1), Y_SEC, span(1, 6), 0.25, [(section.upper(), {"spc": 300})], size=13, font=DEMI,
+         color=gray).name = "section"
     if title:
-        text(s, 0.9, 0.82, 11.6, 0.9, title, size=title_size, font=DEMI, color=L_INK if light else INK)
-    text(s, 11.13, 6.86, 1.3, 0.3, f"{n} / {TOTAL}", size=13, font=MED, color=gray, align=PP_ALIGN.RIGHT)
+        text(s, cx(1), Y_TITLE, span(1, 12), 0.7, title, size=TITLE_PT, font=DEMI,
+             color=L_INK if light else INK).name = "title"
+    text(s, cx(11), Y_FOOT, span(11, 12), 0.25, f"{n} / {TOTAL}", size=13, font=MED, color=gray,
+         align=PP_ALIGN.RIGHT).name = "footer"
     return s
+
+
+def takeaway(s, runs):
+    """The takeaway band: a static hairline over cols 1-12 and one sentence, same place on every content slide."""
+    drw(line(s.shapes, cx(1), Y_RULE, cr(12), Y_RULE, DIM, 1.0, round_cap=False)).name = "rule"
+    tb = text(s, cx(1), Y_TAKE, span(1, 12), 0.45, runs if isinstance(runs, list) else [(runs, {})],
+              size=TAKE_PT, font=MED, color=INK)
+    tb.name = "takeaway"
+    return tb
+
+
+def text_h(lines, size, width, space=0):
+    """Height needed by a list of plain-string paragraphs at `size` in a box `width` wide."""
+    lines = lines if isinstance(lines, list) else [lines]
+    return sum(n_lines(l, size, width) for l in lines) * line_h(size) + (len(lines) - 1) * space / 72
+
+
+def stat(s, c1, c2, y, value, label, size, color, label_h=None, label_color=None):
+    """A big number and its label directly under it, both left-aligned on column c1."""
+    label_h = label_h or text_h(label, LABEL_PT, span(c1, c2))
+    nb = text(s, cx(c1), y, span(c1, c2), num_h(size), value, size=size, font=DEMI, color=color)
+    lb = text(s, cx(c1), y + num_h(size), span(c1, c2), label_h, label, size=LABEL_PT, color=label_color or GRAY)
+    return nb, lb
+
+
+def check_layout(prs, content):
+    """Grid audit, run at build. Returns a list of violation strings (empty = clean)."""
+    emu = 914400
+    edges = sorted({round(cx(c), 3) for c in range(1, NCOL + 1)} | {round(cr(c), 3) for c in range(1, NCOL + 1)})
+    bad, titles = [], {}
+    for i, sl in enumerate(prs.slides, 1):
+        names = [sh.name for sh in sl.shapes]
+        for sh in sl.shapes:
+            x, y = sh.left / emu, sh.top / emu
+            w, h = sh.width / emu, sh.height / emu
+            if sh.shape_type == 9 or sh.name.startswith("Connector") or "Connector" in sh.name:
+                x, w = min(x, x + w), abs(w)
+            if x < ML - 0.02 or x + w > PAGE_W - MR + 0.02 or y < MT - 0.02 or y + h > PAGE_H - MB + 0.02:
+                bad.append(f"slide {i}: '{sh.name}' outside margins ({x:.2f},{y:.2f},{x + w:.2f},{y + h:.2f})")
+            exempt = sh.name.startswith("drw") or sh.shape_type in (6, 13)   # group, picture
+            if not exempt and min(abs(x - e) for e in edges) > 0.02:
+                bad.append(f"slide {i}: '{sh.name}' left edge {x:.3f} not on a column edge")
+            if sh.has_text_frame and sh.text_frame.text.strip() and sh.text_frame.word_wrap:
+                need = 0
+                for para in sh.text_frame.paragraphs:
+                    runs = para.runs
+                    if not runs:
+                        continue
+                    sz = max(r.font.size.pt for r in runs)
+                    bold = all(r.font.bold for r in runs)
+                    lh_ = num_h(sz) if sz >= MID else line_h(sz)        # big numbers: digits, no descenders
+                    need += n_lines("".join(r.text for r in runs), sz, w, bold) * lh_
+                    need += (para.space_after.pt if para.space_after is not None else 0) / 72
+                if need > h + 0.1:
+                    bad.append(f"slide {i}: '{sh.name}' text needs {need:.2f} in, box is {h:.2f} in "
+                               f"('{sh.text_frame.text[:40]}')")
+                if sh.name in ("takeaway", "title") and need > line_h(TAKE_PT if sh.name == "takeaway"
+                                                                     else TITLE_PT) * 1.5:
+                    bad.append(f"slide {i}: {sh.name} wraps to more than one line")
+            if sh.name == "title":
+                titles[i] = (round(x, 3), round(y, 3), round(w, 3), round(h, 3),
+                             sh.text_frame.paragraphs[0].runs[0].font.size.pt)
+        if i in content:
+            if "takeaway" not in names:
+                bad.append(f"slide {i}: no takeaway band")
+            else:
+                tk = [sh for sh in sl.shapes if sh.name == "takeaway"][0]
+                if abs(tk.left / emu - cx(1)) > 0.02 or abs(tk.top / emu - Y_TAKE) > 0.02:
+                    bad.append(f"slide {i}: takeaway not at the band position")
+            if i not in titles:
+                bad.append(f"slide {i}: no title")
+    if len(set(titles.values())) > 1:
+        bad.append(f"titles differ in position/size: {titles}")
+    return bad
+
+
+# ------------------------------------------------------------------ pptx: notes, animation
 
 
 NOTE_WORDS = [(re.compile(rf"\b{w}\b"), PAL["names"][r]) for w, r in (("jade", "accent"), ("coral", "problem"),
@@ -673,13 +838,14 @@ def build(static=False):
     anim = (lambda s, c: animate(s, c, static=static))
     figdir = HERE / "figures" / PAL_NAME
     figdir.mkdir(parents=True, exist_ok=True)
-    SH = (7.9, 4.5)
+    SH = (span(1, 8), BODY_H)                      # template C: chart cols 1-8, annotation cols 9-12
     shift_p, ex = fig_shift(figdir / "shift", *SH)
-    WH = (11.5, 4.4)
+    WH = (span(1, 12), BODY_H)                     # template C: full width
     when_p = fig_when(figdir / "when_breaks", *WH)
-    PH = (11.5, 3.9)
+    PROBE_Y = Y_BODY + 0.6                         # under the probe-source flow row
+    PH = (span(1, 12), Y_BODY_END - PROBE_Y)
     probes_p, _ = fig_probes(figdir / "probes", *PH)
-    MH = (7.4, 4.7)
+    MH = (span(1, 8), BODY_H)
     main_p, _ = fig_main(figdir / "main_results", *MH)
     hw = hw_table()
     NB = len(table_rows("tab_break.tex"))                                   # back ends
@@ -693,20 +859,30 @@ def build(static=False):
 
     # =========================================================== 1  INTRO: title
     s = frame(prs, "Intro", "", 1)
-    text(s, 0.9, 1.45, 7.0, 1.9, "CODA", size=132, font=DEMI, color=INK)
-    text(s, 0.95, 3.35, 7.0, 0.6, "Calibrate once. Deploy anywhere.", size=32, font=REG, color=GRAY)
-    lap = laptop(s, 8.2, 1.75, 2.0, "τ", label_size=44)
-    lap_l = text(s, 7.9, 3.1, 2.6, 0.4, "set on the computer", size=18, color=GRAY, align=PP_ALIGN.CENTER)
+    # special: name block cols 1-7, drawing cols 8-12 centered on it, question and byline on the grid rows
+    text(s, cx(1), Y_BODY - 0.2, span(1, 7), num_h(132), "CODA", size=132, font=DEMI, color=INK)
+    text(s, cx(1), Y_BODY - 0.2 + num_h(132), span(1, 7), line_h(30), "Calibrate once. Deploy anywhere.", size=30,
+         color=GRAY)
+    lw_ = 2.1
+    ly = Y_BODY - 0.2 + (num_h(132) + line_h(30)) / 2 - (0.6 * lw_ + S1 + 0.4) / 2
+    lap = drw(laptop(s, cx(8), ly, lw_, "τ", label_size=44))
+    lap_l = drw(text(s, cx(8) + lw_ / 2 - 1.4, ly + 0.6 * lw_ + S1, 2.8, 0.4, "set on the computer", size=20, color=GRAY,
+                     align=PP_ALIGN.CENTER))
     fan = []
-    for yy in (1.35, 2.45, 3.55):
-        fan.append(line(s.shapes, 10.4, 2.3, 11.25, yy + 0.35, DIM, 1.5))
-        fan.append(chip(s, 11.4, yy, 0.7))
-        fan.append(text(s, 12.25, yy + 0.02, 0.4, 0.6, "?", size=32, font=DEMI, color=PROBLEM))
-    hook = text(s, 0.95, 4.75, 11.4, 0.6, "Can a chip trust an alarm line set on another computer?",
-                size=28, font=MED, color=PROBLEM)
-    text(s, 0.95, 6.15, 9.5, 0.7, ["Abdelaziz Saud · PhD, Computer Science · University of Sharjah",
-                                   "1501830 Topics in Artificial Intelligence · Dr. Hamza Ouarnoughi · Dec 10, 2026"],
-         size=16, color=GRAY, space=2)
+    csz = 0.7
+    chip_x = cr(12) - 0.45 - csz
+    mid_y = ly + 0.27 * lw_
+    for k in (-1, 0, 1):
+        yy = mid_y + k * 1.0 - csz / 2
+        fan.append(drw(line(s.shapes, cx(8) + lw_ + 0.12, mid_y, chip_x - 0.12, yy + csz / 2, DIM, 1.5)))
+        fan.append(drw(chip(s, chip_x, yy, csz)))
+        fan.append(drw(text(s, chip_x + csz + 0.08, yy + 0.02, 0.37, 0.6, "?", size=32, font=DEMI, color=PROBLEM)))
+    hook = text(s, cx(1), Y_BODY + 3.0, span(1, 12), 0.6, "Can a chip trust an alarm line set on another computer?",
+                size=30, font=MED, color=PROBLEM)
+    drw(line(s.shapes, cx(1), Y_RULE, cr(12), Y_RULE, DIM, 1.0, round_cap=False)).name = "rule"
+    text(s, cx(1), Y_TAKE - 0.03, span(1, 10), 0.6, ["Abdelaziz Saud · PhD, Computer Science · University of Sharjah",
+                                                    "1501830 Topics in Artificial Intelligence · Dr. Hamza Ouarnoughi "
+                                                    "· Dec 10, 2026"], size=16, color=GRAY, space=2)
     anim(s, [[lap, lap_l], fan, [hook]])
     notes(s, "[INTRO · slide 1 · 0:45 · whole talk 15:00]\n"
              "(Before clicking) Good afternoon. My project is called CODA. It means: Calibrate Once, Deploy Anywhere. "
@@ -726,17 +902,24 @@ def build(static=False):
 
     # =========================================================== 2  PROBLEM: the alarm line (scale metaphor)
     s = frame(prs, "Problem", "Every alarm has a line", 2)
-    sc, d = scale_drawing(s, 1.2, 2.25, 3.6)
-    r97 = display(s, d, "97 kg")
-    sc_l = text(s, 0.9, 5.05, 4.2, 0.45, "alarm line: 100 kg", size=22, color=GRAY, align=PP_ALIGN.CENTER)
-    t1 = text(s, 6.4, 2.3, 6.2, 0.8, [("τ", {"font": DEMI, "color": ACCENT}), " is the alarm line", ], size=40,
-              font=DEMI)
-    t1b = text(s, 6.4, 3.15, 6.0, 1.0, "Set on the computer so that only 5% of normal windows go above it.",
-               size=24, color=GRAY)
-    r102 = display(s, d, "102 kg", color=PROBLEM)
-    al = text(s, 5.0, 4.12, 1.4, 0.45, "ALARM", size=22, font=DEMI, color=PROBLEM)
-    t2 = text(s, 6.4, 4.55, 6.0, 1.2, "The chip's scale reads 5 kg heavy. The alarm rings.",
-              size=28, font=MED, color=PROBLEM)
+    # template A: scale cols 1-6, text cols 7-12 centered on the drawing
+    sw = 4.3
+    vis_h = 0.72 * sw + S1 + 0.4                                         # drawing + its caption
+    sx, sy = cx(1) + 0.45, Y_BODY + (BODY_H - vis_h) / 2
+    sc, d = scale_drawing(s, sx, sy, sw)
+    drw(sc)
+    r97 = drw(display(s, d, "97 kg"))
+    sc_l = drw(text(s, d[0], d[1] + d[3] + S1, d[2], 0.4, "alarm line: 100 kg", size=LABEL_PT, color=GRAY,
+                    align=PP_ALIGN.CENTER))
+    mid = sy + vis_h / 2
+    t1 = text(s, cx(7), mid - 0.78, span(7, 12), 0.6, [("τ", {"font": DEMI, "color": ACCENT}), " is the alarm line"],
+              size=HEAD_PT, font=DEMI)
+    t1b = text(s, cx(7), mid - 0.78 + 0.6 + S1, span(7, 12), 0.85,
+               "Set on the computer so that only 5% of normal windows go above it.", size=BODY_PT, color=GRAY)
+    r102 = drw(display(s, d, "102 kg", color=PROBLEM))
+    al = drw(text(s, d[0] + d[2] + S1, d[1] + d[3] / 2 - 0.2, 1.2, 0.4, "ALARM", size=LABEL_PT, font=DEMI,
+                  color=PROBLEM, anchor=MSO_ANCHOR.MIDDLE))
+    t2 = takeaway(s, [("The chip's scale reads 5 kg heavy. ", {}), ("The alarm rings.", {"color": PROBLEM})])
     anim(s, [[sc, r97, sc_l], [t1, t1b], [("out", r97), r102, al, t2]])
     notes(s, "[PROBLEM · slide 2 · 0:45]\n"
              "(Before clicking) First, what does the chip do? A server machine has "
@@ -758,11 +941,13 @@ def build(static=False):
 
     # =========================================================== 3  PROBLEM: the shift, real data
     s = frame(prs, "Problem", "Smaller model, higher scores", 3)
-    layers = [pic(s, p, 0.6, 1.95, SH[0]) for p in shift_p]
-    big = text(s, 8.9, 2.2, 4.2, 1.6, pct(ex["b1_far"]), size=96, font=DEMI, color=PROBLEM)
-    big_l = text(s, 8.95, 4.05, 3.9, 1.1, "of normal windows raise an alarm. Target: 5%.", size=24, color=GRAY)
-    auc = text(s, 8.95, 5.35, 3.9, 1.1, f"The usual accuracy (AUC) barely moves: ≤ {N.s('AUC')}", size=22,
-               color=INK)
+    # template C: chart cols 1-8, the big number in the annotation column 9-12, centered on the plot area
+    layers = [pic(s, p, cx(1), Y_BODY, SH[0]) for p in shift_p]
+    big_txt = "of normal windows raise an alarm. Target: 5%."
+    plot_mid = Y_BODY + BODY_H * (1 - SHIFT_AX[1] - SHIFT_AX[3] / 2)
+    gy = plot_mid - (num_h(HERO) + text_h(big_txt, LABEL_PT, span(9, 12))) / 2
+    big, big_l = stat(s, 9, 12, gy, pct(ex["b1_far"]), big_txt, HERO, PROBLEM)
+    auc = takeaway(s, f"The usual accuracy (AUC) barely moves: ≤ {N.s('AUC')}")
     anim(s, [[layers[0]], [layers[1]], [layers[2]], [big, big_l], [auc]])
     notes(s, "[PROBLEM · slide 3 · 0:55]\n"
              "(Before clicking) Here is the same thing with real data. To fit on a chip, the model's numbers are "
@@ -788,8 +973,10 @@ def build(static=False):
 
     # =========================================================== 4  PROBLEM: when it breaks
     s = frame(prs, "Problem", "Fine in one case. Broken in many.", 4)
-    layers = [pic(s, p, 0.75, 2.0, WH[0]) for p in when_p]
-    anim(s, [[layers[0]], [layers[1]]])
+    # template C: full-width chart
+    layers = [pic(s, p, cx(1), Y_BODY, WH[0]) for p in when_p]
+    tk = takeaway(s, "Copying τ breaks silently: 4-bit, another tool, another model or other data.")
+    anim(s, [[layers[0]], [layers[1], tk]])
     notes(s, "[PROBLEM · slide 4 · 0:40]\n"
              "(Before clicking) One machine is just an example. How general is it?\n"
              "CLICK 1 (axes and the gray bar): Each row is one setting: how coarse the rounding is, which model, "
@@ -812,13 +999,14 @@ def build(static=False):
 
     # =========================================================== 5  PROBLEM: the question (white emphasis slide)
     s = frame(prs, "Problem · the question", "", 5, light=True)
-    gap = text(s, 0.9, 1.15, 11.5, 1.0, ["Today: recalibrate every chip, which needs the owner's private data,",
-                                         "or realign the scores, which has no guarantee."], size=24, color=L_GRAY,
-               space=4)
-    q = text(s, 0.9, 2.75, 11.6, 3.6,
+    # template D: context on the title row, the question centered vertically in the body, left-aligned
+    gap = text(s, cx(1), Y_TITLE, span(1, 12), 1.0, ["Today: recalibrate every chip, which needs the owner's private "
+                                                       "data,", "or realign the scores, which has no guarantee."],
+               size=BODY_PT, color=L_GRAY, space=4)
+    q = text(s, cx(1), Y_BODY, span(1, 11), Y_TAKE + 0.45 - Y_BODY,
              [("Can τ be set once, with one small correction per chip type and no labels, so every chip keeps "
                "false alarms ", {}), ("≤\u00a0α\u00a0+\u00a0δ", {"color": L_ACCENT}), (" without the owner's raw data?", {})],
-             size=42, font=DEMI, color=L_INK, line_spacing=1.05)
+             size=42, font=DEMI, color=L_INK, line_spacing=1.05, anchor=MSO_ANCHOR.MIDDLE)
     anim(s, [[gap], [q]])
     notes(s, "[PROBLEM · slide 5 · 0:40]\n"
              "(Before clicking) What do people do today?\n"
@@ -834,16 +1022,13 @@ def build(static=False):
 
     # =========================================================== 6  APPROACH: tools, not chips
     s = frame(prs, "Approach", "The chips agree. The tools don't.", 6)
+    # template B: two metrics in equal column spans (1-6, 7-12), label directly under, row centered in the body
     n_same = N.s("HwArmSame")
-    a1 = text(s, 0.9, 1.95, 6.6, 1.4, f"{n_same}/{n_same}", size=84, font=DEMI, color=ACCENT)
-    a1l = text(s, 7.7, 2.25, 4.9, 1.1, "identical scores: same tool, three chips",
-               size=24, color=GRAY)
-    b1 = text(s, 0.9, 3.55, 6.6, 1.4, f"{N.s('ShiftRatioMin')}–{N.s('ShiftRatioMax')}×", size=84, font=DEMI,
-              color=PROBLEM)
-    b1l = text(s, 7.7, 3.85, 4.9, 1.1, "bigger shift with Espressif's own tool", size=24,
-               color=GRAY)
-    concl = text(s, 0.9, 5.55, 11.6, 0.7, "So: one correction per back end (tool + rounding), shared by all its chips.",
-                 size=28, font=MED, color=INK)
+    my = Y_BODY + (BODY_H - num_h(MID) - 0.8) / 2
+    a1, a1l = stat(s, 1, 6, my, f"{n_same}/{n_same}", "identical scores: same tool, three chips", MID, ACCENT)
+    b1, b1l = stat(s, 7, 12, my, f"{N.s('ShiftRatioMin')}–{N.s('ShiftRatioMax')}×",
+                   "bigger shift with Espressif's own tool", MID, PROBLEM)
+    concl = takeaway(s, "So: one correction per back end (tool + rounding), shared by all its chips.")
     anim(s, [[a1, a1l], [b1, b1l], [concl]])
     same_n = (f"{pico['PicoEmuSame']}/{pico['PicoEmuTotal']}" if pico and "PicoEmuSame" in pico
               else f"{n_same}/{n_same}")
@@ -872,28 +1057,30 @@ def build(static=False):
 
     # =========================================================== 7  APPROACH: CODA = tau + q on the scale
     s = frame(prs, "Approach", "Measure the error. Move the line.", 7)
-    x0, x1, lo, hi = 1.4, 11.9, 90, 110
+    # template C (drawing): row 1 = measured shifts (cols 1-7) and q (cols 9-12); row 2 = ruler over cols 1-12
+    x0, x1, lo, hi = cx(1) + 0.6, cr(12) - 0.6, 90, 110
     pos = (lambda v: x0 + (v - lo) / (hi - lo) * (x1 - x0))
-    ry = 5.0
-    ruler = [line(s.shapes, x0, ry, x1, ry, DIM, 1.5)]
+    ry = Y_BODY_END - 0.6                                     # ruler line; tick labels end at the body bottom
+    top = ry - 1.05                                           # top of the two alarm lines
+    ruler = [drw(line(s.shapes, x0, ry, x1, ry, DIM, 1.5))]
     for v in range(lo, hi + 1, 5):
-        ruler.append(line(s.shapes, pos(v), ry - 0.08, pos(v), ry + 0.08, DIM, 1.5))
-        ruler.append(text(s, pos(v) - 0.6, ry + 0.2, 1.2, 0.4, f"{v}" + (" kg" if v == hi else ""), size=18,
-                          color=GRAY, align=PP_ALIGN.CENTER))
-    old = [line(s.shapes, pos(100), 3.95, pos(100), ry, PROBLEM, 3.5),
-           text(s, pos(100) - 1.5, 3.5, 3.0, 0.4, "copied line  100", size=22, font=MED, color=PROBLEM,
-                align=PP_ALIGN.CENTER)]
-    errs_l = text(s, 0.9, 2.05, 5.0, 0.45, f"Shifts measured on {N.s('MMain')} probes", size=22, color=GRAY)
-    errs = text(s, 0.9, 2.5, 7.0, 0.7, "+4.8  +5.0  +5.1  +5.2  +6.0 kg", size=32, font=MED, color=PROBLEM)
-    qv = text(s, 8.6, 1.95, 4.2, 1.3, [[("q ≈ 6", {"font": DEMI, "size": 54, "color": ACCENT})],
-                                      [("99% of shifts are below it", {"size": 22, "color": GRAY})]], size=22)
-    new = [line(s.shapes, pos(106), 3.95, pos(106), ry, ACCENT, 3.5),
-           text(s, pos(106) - 1.6, 3.5, 3.2, 0.4, "chip line  τ + q = 106", size=22, font=DEMI, color=ACCENT,
-                align=PP_ALIGN.CENTER)]
-    mv = line(s.shapes, pos(100) + 0.12, 4.45, pos(106) - 0.2, 4.45, ACCENT, 2.5, arrow=True)
-    foot = text(s, 0.9, 6.05, 11.6, 0.5, "One extra number per back end. No labels. No data on the chip.", size=24,
-                font=MED, color=INK)
-    anim(s, [ruler + old, [errs_l, errs], [qv], [mv] + new + [("out", old[0]), ("out", old[1])], [foot]])
+        ruler.append(drw(line(s.shapes, pos(v), ry - 0.08, pos(v), ry + 0.08, DIM, 1.5)))
+        ruler.append(drw(text(s, pos(v) - 0.6, ry + S1 + 0.04, 1.2, 0.38, f"{v}" + (" kg" if v == hi else ""),
+                              size=20, color=GRAY, align=PP_ALIGN.CENTER)))
+    old = [drw(line(s.shapes, pos(100), top, pos(100), ry, PROBLEM, 3.5)),
+           drw(text(s, pos(100) - 1.5, top - 0.42 - 0.06, 3.0, 0.42, "copied line  100", size=LABEL_PT, font=MED,
+                    color=PROBLEM, align=PP_ALIGN.CENTER))]
+    errs_l = text(s, cx(1), Y_BODY, span(1, 7), 0.4, f"Shifts measured on {N.s('MMain')} probes", size=LABEL_PT,
+                  color=GRAY)
+    errs = text(s, cx(1), Y_BODY + 0.4, span(1, 7), 0.65, "+4.8  +5.0  +5.1  +5.2  +6.0 kg", size=HEAD_PT,
+                font=MED, color=PROBLEM)
+    qv, qv_l = stat(s, 9, 12, Y_BODY - 0.12, "q ≈ 6", "99% of shifts are below it", MID, ACCENT, label_h=0.4)
+    new = [drw(line(s.shapes, pos(106), top, pos(106), ry, ACCENT, 3.5)),
+           drw(text(s, pos(106) - 1.6, top - 0.42 - 0.06, 3.2, 0.42, "chip line  τ + q = 106", size=LABEL_PT,
+                    font=DEMI, color=ACCENT, align=PP_ALIGN.CENTER))]
+    mv = drw(line(s.shapes, pos(100) + 0.12, ry - 0.5, pos(106) - 0.14, ry - 0.5, ACCENT, 2.5, arrow=True))
+    foot = takeaway(s, "One extra number per back end. No labels. No data on the chip.")
+    anim(s, [ruler + old, [errs_l, errs], [qv, qv_l], [mv] + new + [("out", old[0]), ("out", old[1])], [foot]])
     notes(s, "[APPROACH · slide 7 · 1:50]\n"
              "(Before clicking) This is my method, CODA, on the scale. Four steps.\n"
              "CLICK 1 (ruler, coral line at 100): Step 1: we set the line tau once, on the computer, with normal "
@@ -917,21 +1104,27 @@ def build(static=False):
 
     # =========================================================== 8  APPROACH: why at most 6%
     s = frame(prs, "Approach", "Why at most 6%", 8)
-    ey = 2.35
-    e1 = text(s, 0.9, ey, 3.0, 1.6, "5%", size=110, font=DEMI, color=INK)
-    e1l = text(s, 0.95, ey + 1.75, 3.0, 1.0, "the load is really over the line (α)", size=22, color=GRAY)
-    plus = text(s, 3.85, ey + 0.2, 1.0, 1.2, "+", size=72, font=REG, color=GRAY, align=PP_ALIGN.CENTER)
-    e2 = text(s, 4.95, ey, 3.0, 1.6, "1%", size=110, font=DEMI, color=PROBLEM)
-    e2l = text(s, 5.0, ey + 1.75, 3.0, 1.0, "the scale's error is above q (δ)", size=22, color=GRAY)
-    eq = text(s, 7.9, ey + 0.2, 1.0, 1.2, "=", size=72, font=REG, color=GRAY, align=PP_ALIGN.CENTER)
-    e3 = text(s, 9.0, ey, 3.5, 1.6, "6%", size=110, font=DEMI, color=ACCENT)
-    e3l = text(s, 9.05, ey + 1.75, 3.4, 1.0, "the most false alarms on the chip (α + δ)", size=22, color=GRAY)
-    mk = text(s, 0.9, 5.55, 11.6, 0.5, "The best possible rule when score and error are known separately "
-                                        "(Makarov, 1982).", size=22, color=INK)
-    var = text(s, 0.9, 6.1, 11.6, 0.5, [("More information, tighter line: ", {}),
-                                        ("CODA-J", {"font": DEMI, "color": INK}), (" and ", {}),
-                                        ("CODA-conv", {"font": DEMI, "color": INK})], size=22, color=GRAY)
-    anim(s, [[e1, e1l], [plus, e2, e2l], [eq, e3, e3l], [mk], [var]])
+    # template B: three equal metric spans (1-4, 5-8, 9-12), operators in the space between, notes block below
+    ey = Y_BODY + 0.1
+    e1, e1l = stat(s, 1, 4, ey, "5%", "the load is really over the line (α)", HERO, INK)
+    e2, e2l = stat(s, 5, 8, ey, "1%", "the scale's error is above q (δ)", HERO, PROBLEM)
+    e3, e3l = stat(s, 9, 12, ey, "6%", "the most false alarms on the chip (α + δ)", HERO, ACCENT)
+
+    def op(sym, c_next, num_w):
+        x_a, x_b = cx(c_next - 4) + num_w, cx(c_next)
+        return drw(text(s, (x_a + x_b) / 2 - 0.5, ey, 1.0, num_h(HERO), sym, size=MID, color=GRAY,
+                        align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.MIDDLE))
+    plus = op("+", 5, text_w("5%", HERO, True))
+    eq = op("=", 9, text_w("1%", HERO, True))
+    ny = ey + num_h(HERO) + 0.8 + S3
+    mk = text(s, cx(1), ny, span(1, 12), 0.4, "The best possible rule when score and error are known separately "
+                                              "(Makarov, 1982).", size=LABEL_PT, color=INK)
+    var = text(s, cx(1), ny + 0.4 + S1, span(1, 12), 0.4, [("More information, tighter line: ", {}),
+                                                         ("CODA-J", {"font": DEMI, "color": INK}), (" and ", {}),
+                                                         ("CODA-conv", {"font": DEMI, "color": INK})],
+               size=LABEL_PT, color=GRAY)
+    tk = takeaway(s, "Two rare events, one budget: at most α + δ = 6% false alarms.")
+    anim(s, [[e1, e1l], [plus, e2, e2l], [eq, e3, e3l], [mk], [var, tk]])
     notes(s, "[APPROACH · slide 8 · 1:30]\n"
              "(Before clicking) Why can I promise at most 6%? A normal window can only ring the chip's alarm in two "
              "ways.\n"
@@ -964,14 +1157,20 @@ def build(static=False):
 
     # =========================================================== 9  APPROACH: fake probes
     s = frame(prs, "Approach", "Fake probes work almost like real ones", 9)
-    fy = 2.0
-    f1 = text(s, 0.9, fy, 3.3, 0.5, "Owner shares statistics", size=22, font=MED, color=INK)
-    f1a = line(s.shapes, 4.15, fy + 0.22, 4.65, fy + 0.22, GRAY, 1.75, arrow=True)
-    f2 = text(s, 4.85, fy, 4.4, 0.5, "computer makes fake windows", size=22, font=MED, color=INK)
-    f2a = line(s.shapes, 9.3, fy + 0.22, 9.8, fy + 0.22, GRAY, 1.75, arrow=True)
-    f3 = text(s, 10.0, fy, 2.8, 0.5, "CODA measures", size=22, font=MED, color=ACCENT)
-    layers = [pic(s, p, 0.75, 2.75, PH[0]) for p in probes_p]
-    anim(s, [[f1], [f1a, f2], [f2a, f3], [layers[0]], [layers[1]], [layers[2]]])
+    # template C: a three-step flow on cols 1-4 / 5-9 / 10-12, the full-width chart under it
+    steps = [("Owner shares statistics", INK, 1, 4), ("computer makes fake windows", INK, 5, 9),
+             ("CODA measures", ACCENT, 10, 12)]
+    fb = [text(s, cx(c), Y_BODY, span(c, c2), 0.4, st, size=LABEL_PT, font=MED, color=col)
+          for st, col, c, c2 in steps]
+    f1, f2, f3 = fb
+
+    def arrow_after(k):
+        xa = cx(steps[k][2]) + text_w(steps[k][0], LABEL_PT) + S1
+        return drw(line(s.shapes, xa, Y_BODY + 0.2, cx(steps[k + 1][2]) - S1, Y_BODY + 0.2, GRAY, 1.75, arrow=True))
+    f1a, f2a = arrow_after(0), arrow_after(1)
+    layers = [pic(s, p, cx(1), PROBE_Y, PH[0]) for p in probes_p]
+    tk = takeaway(s, "Fake windows from shared statistics work; another machine's do not.")
+    anim(s, [[f1], [f1a, f2], [f2a, f3], [layers[0]], [layers[1]], [layers[2], tk]])
     notes(s, "[APPROACH · slide 9 · 1:40]\n"
              "(Before clicking) Where do the probes come from? This matters: the company that builds and ships the "
              "chips often never sees the factory's raw sensor data.\n"
@@ -1003,33 +1202,46 @@ def build(static=False):
     # =========================================================== 10  APPROACH: real Pico 2 W
     ms = pk("PicoMs")
     s = frame(prs, "Approach", "On a real Raspberry Pi Pico 2 W", 10)
-    bx, by, bw, bh = 1.25, 2.55, 4.4, 1.85
+    # template A: board cols 1-4 (caption under it); spec table cols 5-12: number right-aligned against col 10,
+    # its label beside it (gap S1) in cols 10-12; table rows in click order, the block centered on the board
+    usb = 0.32
+    bw = span(1, 4) - usb - 0.05
+    bh = bw * 1.85 / 4.4
+    rows_h = 3 * num_h(MID) + 2 * S2
+    cy = Y_BODY + BODY_H / 2
+    bx, by = cx(1) + usb, cy - (bh + S1 + 2 * line_h(LABEL_PT)) / 2
+    k = bw / 4.4
     board = s.shapes.add_group_shape()
-    shape(board.shapes, MSO_SHAPE.ROUNDED_RECTANGLE, bx - 0.32, by + 0.62, 0.36, 0.6, line=GRAY, lw=1.75, adj=0.15)
+    shape(board.shapes, MSO_SHAPE.ROUNDED_RECTANGLE, bx - usb, by + 0.34 * bh, usb + 0.04, 0.32 * bh, line=GRAY,
+          lw=1.75, adj=0.15)
     shape(board.shapes, MSO_SHAPE.ROUNDED_RECTANGLE, bx, by, bw, bh, line=INK, lw=2.25, adj=0.08)
-    for yy in (by + 0.17, by + bh - 0.17):
-        line(board.shapes, bx + 0.25, yy, bx + bw - 0.25, yy, GRAY, 2.5, dash=MSO_LINE_DASH_STYLE.ROUND_DOT)
-    mcu = shape(board.shapes, MSO_SHAPE.ROUNDED_RECTANGLE, bx + 1.55, by + 0.47, 0.9, 0.9, fill=DEEP, line=ACCENT,
-                lw=2, adj=0.1)
-    shape(board.shapes, MSO_SHAPE.ROUNDED_RECTANGLE, bx + 2.9, by + 0.42, 1.15, 1.0, line=GRAY, lw=1.75, adj=0.06)
-    shape(board.shapes, MSO_SHAPE.OVAL, bx + 0.55, by + 0.75, 0.34, 0.34, line=GRAY, lw=1.75)
-    blab = text(s, 0.5, 4.75, 5.9, 0.8, "Arm Cortex-M33 · real board", size=20, color=GRAY,
-                align=PP_ALIGN.CENTER)
-    p1 = text(s, 6.6, 1.95, 6.3, 1.7, f"{ms} ms" if pico else "pending", size=100, font=DEMI, color=ACCENT)
-    p1l = text(s, 6.65, 3.6, 5.5, 0.5, f"per check, at {pk('PicoMhz')} MHz", size=24, color=GRAY)
-    p2 = text(s, 6.65, 4.45, 3.6, 0.8, f"{pk('PicoSame')}/{pk('PicoTotal')}" if pico else "pending", size=40,
-              font=DEMI, color=INK)
-    p2l = text(s, 6.65, 5.2, 3.6, 0.8, "identical scores", size=20, color=GRAY)
-    p3 = text(s, 10.4, 4.45, 2.6, 0.8, f"{pk('PicoArena')} KB" if pico else "pending", size=40, font=DEMI,
-              color=INK)
-    p3l = text(s, 10.4, 5.2, 2.5, 0.8, "working memory", size=20, color=GRAY)
-    cost = text(s, 0.9, 6.15, 11.0, 0.5, [("CODA's cost on the chip: ", {}), ("one stored number.",
-                                                                            {"font": DEMI, "color": ACCENT})],
-                size=24, color=INK)
+    for yy in (by + 0.17 * k, by + bh - 0.17 * k):
+        line(board.shapes, bx + 0.25 * k, yy, bx + bw - 0.25 * k, yy, GRAY, 2.5, dash=MSO_LINE_DASH_STYLE.ROUND_DOT)
+    shape(board.shapes, MSO_SHAPE.ROUNDED_RECTANGLE, bx + 1.55 * k, by + 0.47 * k, 0.9 * k, 0.9 * k, fill=DEEP,
+          line=ACCENT, lw=2, adj=0.1)
+    shape(board.shapes, MSO_SHAPE.ROUNDED_RECTANGLE, bx + 2.9 * k, by + 0.42 * k, 1.15 * k, 1.0 * k, line=GRAY,
+          lw=1.75, adj=0.06)
+    shape(board.shapes, MSO_SHAPE.OVAL, bx + 0.55 * k, by + 0.75 * k, 0.34 * k, 0.34 * k, line=GRAY, lw=1.75)
+    blab = drw(text(s, bx, by + bh + S1, bw, 2 * line_h(LABEL_PT), ["Arm Cortex-M33", "real board"],
+                    size=LABEL_PT, color=GRAY, align=PP_ALIGN.CENTER))
+    ty0 = cy - rows_h / 2
+
+    def spec(r, value, label):
+        y = ty0 + r * (num_h(MID) + S2)
+        nb = text(s, cx(5), y, cx(10) - S1 - cx(5), num_h(MID), value, size=MID, font=DEMI,
+                  color=ACCENT if r == 1 else INK, align=PP_ALIGN.RIGHT, anchor=MSO_ANCHOR.MIDDLE)
+        lb = text(s, cx(10), y, span(10, 12), num_h(MID), label, size=LABEL_PT, color=GRAY,
+                  anchor=MSO_ANCHOR.MIDDLE)
+        return nb, lb
+    p2, p2l = spec(0, f"{pk('PicoSame')}/{pk('PicoTotal')}" if pico else "pending", "identical scores")
+    p1, p1l = spec(1, f"{ms} ms" if pico else "pending", ["per check,", f"at {pk('PicoMhz')} MHz"])
+    p3, p3l = spec(2, f"{pk('PicoArena')} KB" if pico else "pending", "working memory")
+    cost = takeaway(s, [("CODA's cost on the chip: ", {}), ("one stored number.", {"font": DEMI, "color": ACCENT})])
     extra = []
     if pico_src != "paper":
-        extra = [text(s, 0.9, 5.55, 5.2, 0.4, "PLACEHOLDER: run in progress" if pico_src == "pending" else
-                      "Provisional: read from results/boards", size=16, color=PROBLEM, align=PP_ALIGN.CENTER)]
+        extra = [drw(text(s, cx(1), by + bh + S1 + 2 * line_h(LABEL_PT), span(1, 4), 0.35, "PLACEHOLDER: run in progress"
+                          if pico_src == "pending" else "Provisional: read from results/boards", size=16,
+                          color=PROBLEM, align=PP_ALIGN.CENTER))]
     anim(s, [[board, blab] + extra, [p2, p2l], [p1, p1l], [p3, p3l], [cost]])
     m33 = hw.get("Cortex-M33 (QEMU), CMSIS-NN")
     notes(s, "[APPROACH · slide 10 · 1:20]\n"
@@ -1057,20 +1269,31 @@ def build(static=False):
 
     # =========================================================== 11  EVALUATION: setup and metrics
     s = frame(prs, "Evaluation", "How I tested", 11)
-    r = text(s, 0.9, 1.95, 5.0, 1.7, N.s("Runs"), size=120, font=DEMI, color=INK)
-    rl = text(s, 0.95, 3.75, 4.9, 1.6, [f"trained models: {N.s('Machines')} machines × {N.s('SeedsMain')}",
-                                        f"{ND} datasets · {NM} models · {NB} back ends"], size=22, color=GRAY, space=6)
-    sp = text(s, 0.95, 5.35, 5.2, 1.2, [[("Two splits: ", {"font": DEMI, "color": INK}), "shuffled (no drift) and "
-                                         "real time order (drift)"]], size=22, color=GRAY)
-    m1 = text(s, 6.8, 2.1, 5.9, 1.6, [[("Excess", {"font": DEMI, "size": 32, "color": ACCENT})],
-                                      "chip false alarms minus computer false alarms, in points. Limit: 1."],
-              size=22, color=GRAY, space=4)
-    m2 = text(s, 6.8, 3.95, 5.9, 1.3, [[("Recall", {"font": DEMI, "size": 32, "color": INK})],
-                                       "share of real anomalies caught."], size=22, color=GRAY, space=4)
-    m3 = text(s, 6.8, 5.35, 5.9, 1.3, [[("Repeated", {"font": DEMI, "size": 32, "color": INK})],
-                                       f"{N.s('Draws')} random picks of the {N.s('MMain')} probes each."],
-              size=22, color=GRAY, space=4)
-    anim(s, [[r, rl], [sp], [m1], [m2], [m3]])
+    # template A: scale of the study cols 1-6 (number, label under, the splits under it), metrics cols 7-12;
+    # the metric block is centered on the body and the left block shares its top line
+    rl_txt = [f"trained models: {N.s('Machines')} machines × {N.s('SeedsMain')}",
+              f"{ND} datasets · {NM} models · {NB} back ends"]
+    sp_txt = "Two splits: shuffled (no drift) and real time order (drift)"
+    rl_h = text_h(rl_txt, LABEL_PT, span(1, 6), space=6)
+    sp_h = text_h(sp_txt, LABEL_PT, span(1, 6))
+    descs = ["chip false alarms minus computer false alarms, in points. Limit: 1.", "share of real anomalies caught.",
+             f"{N.s('Draws')} random picks of the {N.s('MMain')} probes each."]
+    mh = [line_h(HEAD_PT) + 2 / 72 + text_h(d, LABEL_PT, span(7, 12)) for d in descs]
+    my = Y_BODY + (BODY_H - sum(mh) - 2 * S2) / 2
+    mys = [my, my + mh[0] + S2, my + mh[0] + mh[1] + 2 * S2]
+    ly = my - 0.15                                            # cap tops of "140" and "Excess" on one line
+    r, rl = stat(s, 1, 6, ly, N.s("Runs"), rl_txt, HERO, INK, label_h=rl_h)
+    rl.text_frame.paragraphs[0].space_after = Pt(6)
+    sp = text(s, cx(1), ly + num_h(HERO) + rl_h + S3, span(1, 6), sp_h,
+              [[("Two splits: ", {"font": DEMI, "color": INK}), "shuffled (no drift) and real time order (drift)"]],
+              size=LABEL_PT, color=GRAY)
+    ms_ = []
+    for k, (head, col) in enumerate([("Excess", ACCENT), ("Recall", INK), ("Repeated", INK)]):
+        ms_.append(text(s, cx(7), mys[k], span(7, 12), mh[k], [[(head, {"font": DEMI, "size": HEAD_PT, "color": col})],
+                                                                descs[k]], size=LABEL_PT, color=GRAY, space=2))
+    m1, m2, m3 = ms_
+    tk = takeaway(s, f"{N.s('Runs')} runs, {NB} back ends, one pass mark: the excess stays within 1 point.")
+    anim(s, [[r, rl], [sp], [m1], [m2], [m3, tk]])
     notes(s, "[EVALUATION · slide 11 · 1:00]\n"
              "(Before clicking) How did I test all this?\n"
              f"CLICK 1 ({N.s('Runs')}): Three public datasets: {N.s('Machines')} server machines (SMD), and NASA data "
@@ -1097,12 +1320,16 @@ def build(static=False):
 
     # =========================================================== 12  EVALUATION: main result
     s = frame(prs, "Evaluation", "CODA stays under the limit", 12)
-    layers = [pic(s, p, 0.55, 1.8, MH[0]) for p in main_p]
-    pr = text(s, 8.65, 2.1, 4.2, 0.5, "The price, at 4-bit", size=22, color=GRAY)
-    pv = text(s, 8.65, 2.5, 4.4, 1.5, N.s("RecallCoda"), size=96, font=DEMI, color=ACCENT)
-    pl = text(s, 8.7, 4.05, 4.1, 1.4, f"of anomalies caught, vs {N.s('RecallBtwo')} with full recalibration",
-              size=22, color=GRAY)
-    anim(s, [[layers[0]], [layers[1]], [pr, pv, pl]])
+    # template C: chart cols 1-8; annotation column 9-12 = eyebrow, number, label, centered on the plot area
+    layers = [pic(s, p, cx(1), Y_BODY, MH[0]) for p in main_p]
+    pl_txt = f"of anomalies caught, vs {N.s('RecallBtwo')} with full recalibration"
+    gh = 0.4 + num_h(HERO) + text_h(pl_txt, LABEL_PT, span(9, 12))
+    plot_mid = Y_BODY + BODY_H * (1 - MAIN_AX[1] - MAIN_AX[3] / 2)
+    gy = plot_mid - gh / 2
+    pr = text(s, cx(9), gy, span(9, 12), 0.4, "The price, at 4-bit", size=LABEL_PT, color=GRAY)
+    pv, pl = stat(s, 9, 12, gy + 0.4, N.s("RecallCoda"), pl_txt, HERO, ACCENT)
+    tk = takeaway(s, "Below the limit on every back end, at a price in recall.")
+    anim(s, [[layers[0]], [layers[1]], [pr, pv, pl, tk]])
     notes(s, "[EVALUATION · slide 12 · 1:10]\n"
              f"(Before clicking) The main result: server data, {N.s('Runs')} runs, real normal windows as probes.\n"
              "CLICK 1 (axes and coral bars): (Point at the side) Height: extra false alarms on the chip compared with "
@@ -1128,14 +1355,18 @@ def build(static=False):
 
     # =========================================================== 13  EVALUATION: drift
     s = frame(prs, "Evaluation", "Under drift, CODA still holds", 13)
-    d1 = text(s, 0.9, 1.95, 7.5, 1.7, f"≥ {N.s('DriftOK')}%", size=110, font=DEMI, color=ACCENT)
-    d1l = text(s, 0.95, 3.7, 6.6, 1.0, "of probe picks stay within the limit, on every back end, with the real "
-                                       "time order", size=24, color=GRAY)
-    h1 = text(s, 0.9, 5.0, 11.6, 0.6, "Observed, not proven.", size=32, font=DEMI, color=PROBLEM)
-    h2 = text(s, 0.95, 5.65, 11.4, 0.9, ["The proof assumes probe errors are at least as big as real ones.",
-                                         f"Measured: {N.s('DomDriftFullMin')}–{N.s('DomDriftFullMax')}% of windows "
-                                         "have a bigger error (budget 1%)."], size=22, color=GRAY, space=2)
-    anim(s, [[d1, d1l], [h1, h2]])
+    # template B: result cols 1-6, its caveat cols 7-12, both top-aligned, row centered in the body
+    rh = num_h(HERO) + 0.85
+    ry_ = Y_BODY + (BODY_H - rh) / 2
+    d1, d1l = stat(s, 1, 6, ry_, f"≥ {N.s('DriftOK')}%", "of probe picks stay within the limit, on every back end, "
+                                                         "with the real time order", HERO, ACCENT, label_h=0.85)
+    h1 = text(s, cx(7), ry_ + 0.3, span(7, 12), 0.55, "Observed, not proven.", size=HEAD_PT, font=DEMI, color=PROBLEM)
+    h2 = text(s, cx(7), ry_ + 0.3 + 0.55 + S1, span(7, 12), 1.9,
+              ["The proof assumes probe errors are at least as big as real ones.",
+               f"Measured: {N.s('DomDriftFullMin')}–{N.s('DomDriftFullMax')}% of windows have a bigger error "
+               "(budget 1%)."], size=LABEL_PT, color=GRAY, space=6)
+    tk = takeaway(s, "Under drift, CODA's safety is an observed margin, not a theorem.")
+    anim(s, [[d1, d1l], [h1, h2, tk]])
     notes(s, "[EVALUATION · slide 13 · 0:50]\n"
              "(Before clicking) Real machines change over time. That is drift. Here I keep the real time order of "
              f"the data. With drift the computer itself already has {N.s('HostFarDrift')}% false alarms, so we can "
@@ -1159,18 +1390,16 @@ def build(static=False):
 
     # =========================================================== 14  CONCLUSION
     s = frame(prs, "Conclusion", "Yes, for false alarms", 14)
-    c1 = text(s, 0.9, 1.95, 6.0, 1.4, f"{N.s('CodaFarMin')}–{N.s('CodaFarMax')}%", size=80, font=DEMI, color=ACCENT)
-    c1l = text(s, 0.95, 3.3, 5.4, 1.0, f"false alarms with CODA, under the {N.s('BoundPct')}% bound, on every "
-                                       "back end", size=22, color=GRAY)
-    c2 = text(s, 7.0, 1.95, 5.8, 1.4, f"−{N.s('Recall')} pts", size=80, font=DEMI, color=PROBLEM)
-    c2l = text(s, 7.05, 3.3, 5.5, 1.0, f"catches at 4-bit: the {N.s('RecallTarget')}-point target was missed",
-               size=22, color=GRAY)
-    nx = text(s, 0.9, 4.75, 11.6, 0.9, [[("Next  ", {"font": DEMI, "color": INK}),
-                                         "a test for the drift assumption · a guarantee for fake probes · "
-                                         "4-bit models trained for rounding · energy on real boards"]], size=22,
-              color=GRAY)
-    ty = text(s, 0.9, 5.95, 11.6, 0.7, [("Thank you", {"font": DEMI, "color": INK, "size": 32}),
-                                        ("     github.com/as4193/CODA", {"color": GRAY, "size": 22})], size=32)
+    # template B: two results in cols 1-6 / 7-12, next steps under them, thank-you in the takeaway band
+    cy_ = Y_BODY + 0.15
+    c1, c1l = stat(s, 1, 6, cy_, f"{N.s('CodaFarMin')}–{N.s('CodaFarMax')}%",
+                   f"false alarms with CODA, under the {N.s('BoundPct')}% bound, on every back end", HERO, ACCENT)
+    c2, c2l = stat(s, 7, 12, cy_, f"−{N.s('Recall')} pts",
+                   f"catches at 4-bit: the {N.s('RecallTarget')}-point target was missed", HERO, PROBLEM)
+    nx = text(s, cx(1), cy_ + num_h(HERO) + 0.8 + S3, span(1, 12), 0.8,
+              [[("Next  ", {"font": DEMI, "color": INK}), "a test for the drift assumption · a guarantee for fake "
+                "probes · 4-bit models trained for rounding · energy on real boards"]], size=LABEL_PT, color=GRAY)
+    ty = takeaway(s, [("Thank you", {"font": DEMI}), ("     github.com/as4193/CODA", {"color": GRAY})])
     anim(s, [[c1, c1l], [c2, c2l], [nx], [ty]])
     notes(s, "[CONCLUSION · slide 14 · 0:45]\n"
              "(Before clicking) Back to my question: can a chip trust a line set on another computer, with one "
@@ -1193,6 +1422,10 @@ def build(static=False):
              f"{N.s('NasaBlocksMin')}–{N.s('NasaBlocksMax')} calibration blocks there, those results are weak evidence.\n"
              "Q: Can I check the numbers? Yes: every number in the paper is rebuilt by one script from tracked data.")
 
+    bad = check_layout(prs, content=set(range(2, TOTAL + 1)) - {5})
+    print(f"layout check: {len(bad)} violation(s)")
+    for b in bad:
+        print("  ", b)
     for sl in prs.slides:
         fade_transition(sl)
     out = HERE / (f"CODA_{PAL_NAME}_static.pptx" if static else f"CODA_{PAL_NAME}.pptx")
