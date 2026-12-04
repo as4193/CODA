@@ -75,7 +75,7 @@ E4_COLS = ["run", "variant", "alpha", "source", "m", "method", "host_far", "far"
 E5_METHODS = {"Host": "Host", "SQ": "SQ-W2000", "ACIh": "ACI-host-g0.005", "ACId": "ACI-dev-W2000-g0.005"}
 E6_POOLS = [("cal", "in-domain"), ("held", "reserve pool"), ("var1", "VAR(1)"), ("ar1", "AR(1)"),
             ("other", "other machine")]
-TABLES = ["e4", "e5", "e6", "e6_cells", "e6_fd", "auc", "dominance", "splits", "models"]
+TABLES = ["e4", "e5", "e6", "e6_cells", "e6_fd", "auc", "dominance", "splits", "models", "deltas"]
 
 
 # =============================================================================== stage 1: extract
@@ -138,6 +138,34 @@ def _dominance(z, run, split):
     return rows
 
 
+DELTAS = (0.005, 0.01, 0.02, 0.05)
+
+
+def _delta_sens(z, run):
+    """CODA (union) for several delta values, block split, alpha = ALPHA, M_MAIN in-domain probes."""
+    rng = np.random.default_rng(0)
+    s_t, s_c = z["fp32/test_normal"].astype(np.float64), z["fp32/cal"].astype(np.float64)
+    lab = z["test_win_labels"] == 1
+    host_far = np.mean(s_t > _cq(s_c, 1 - ALPHA))
+    rows = []
+    for v in V3:
+        d_t, d_c = z[f"{v}/test_normal"].astype(np.float64), z[f"{v}/cal"].astype(np.float64)
+        d_a = z[f"{v}/test_all"].astype(np.float64)[lab]
+        acc = {d: [] for d in DELTAS}
+        for _ in range(DRAWS):
+            idx = rng.choice(len(s_c), M_MAIN, replace=False)
+            tau = _cq(np.delete(s_c, idx), 1 - ALPHA)
+            sh = d_c[idx] - s_c[idx]
+            for d in DELTAS:
+                thr = tau + _cq(sh, 1 - d)
+                acc[d].append((np.mean(d_t > thr) - host_far, np.mean(d_a > thr)))
+        for d, vals in acc.items():
+            ex, rec = np.array(vals).T
+            rows.append({"run": run, "variant": v, "delta": d, "excess": ex.mean(), "xviol": np.mean(ex > d),
+                         "recall": rec.mean()})
+    return rows
+
+
 def _board_summary(path: Path, boards_dir: Path) -> dict:
     """Scalar fields of one results/boards JSON (score arrays dropped)."""
     j = json.loads(path.read_text())
@@ -187,12 +215,13 @@ def extract() -> dict:
                     for f in sorted(glob.glob(str(RES / "probes_extra" / "feat" / "*.csv")))])
     t["e6_fd"] = fd[fd.run.isin(set(e6.run))].sort_values(["pool", "run"])
 
-    auc, dom, splits = [], [], []
+    auc, dom, splits, dsens = [], [], [], []
     for folder, split in (("scores_blocks", "block"), ("scores_time", "time")):
         for f in sorted(glob.glob(str(RES / folder / "*.npz"))):
             z, run = np.load(f), Path(f).stem
             dom += _dominance(z, run, split)
             if split == "block":
+                dsens += _delta_sens(z, run)
                 lab = z["test_win_labels"]
                 auc += [{"run": run, "variant": v, "auc": _auc(z[f"{v}/test_all"], lab)} for v in ["fp32"] + ALL7]
     for _, folder, *_ in CONFIGS:
@@ -201,6 +230,7 @@ def extract() -> dict:
             splits.append({"folder": folder, "run": Path(f).stem, "n_cal": len(z["fp32/cal"]),
                            "n_test_normal": len(z["fp32/test_normal"])})
     t["auc"], t["dominance"], t["splits"] = pd.DataFrame(auc), pd.DataFrame(dom), pd.DataFrame(splits)
+    t["deltas"] = pd.DataFrame(dsens)
 
     ab = pd.read_csv(RES / "ablation_summary.csv")            # parameter counts and model file sizes
     ab = ab[(ab.variant == "int8-pc") & ab.config.isin(["conv (default)", "dense"])]
@@ -623,6 +653,22 @@ def build(t: dict):
         print(f"dominance {split}: " + "; ".join(
             f"{v} full {100 * g.full[v]:.2f}% pi {100 * g.pi[v]:.2f}% runs>delta {100 * over[v]:.0f}% "
             f"excess {100 * g.excess[v]:+.2f}" for v in V3))
+
+    # ---- delta sensitivity (block split, CODA union): worst back end per delta
+    ds = t["deltas"].groupby(["delta", "variant"])[["excess", "xviol", "recall"]].mean()
+    for d, tag in ((0.005, "Half"), (0.02, "Two"), (0.05, "Five")):
+        g = ds.loc[d]
+        N.f(f"Delta{tag}ExcMax", 100 * g.excess.max(), signed=True)
+        N.f(f"Delta{tag}ViolMax", 100 * g.xviol.max(), 0)
+        N.f(f"Delta{tag}RecFour", g.recall["w4a8"], 2)
+        assert (g.excess <= d).all(), d                      # mean excess within delta for every delta
+    N.f("DeltaOneRecFour", ds.loc[0.01].recall["w4a8"], 2)
+    print("delta sensitivity:\n", (ds * [100, 100, 1]).round(2).to_string())
+    # block-level correction: finite only with K_p >= (1 - delta) / delta probe blocks
+    sp = t["splits"]
+    sp = sp[sp.folder == "scores_blocks"]
+    k_max = int((sp.n_cal // 65).max())                     # 128-step blocks, 64-step windows: 65 windows each
+    N.f("BlockDeltaMin", 100 / (k_max + 1), 1)               # smallest delta with a finite block correction
 
     # ---- online baseline B3 (time split)
     e5 = t["e5"]
