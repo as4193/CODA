@@ -31,6 +31,10 @@ Usage: python experiments/e6_probe_sources.py gen [--machines ...] [--seeds 0 1 
        python experiments/e6_probe_sources.py feat [--seeds 0 1 2] [--worker i --workers n]
        python experiments/e6_probe_sources.py analyze [--workers 3] [--seeds 0]
        python experiments/e6_probe_sources.py tables [--seeds 0]     (markdown tables from the CSVs)
+Extra settings (own code path, see "extra settings" below; gen / analyze / tables):
+       ... gen --protocol time [--seeds 0 1 2 3 4]                  -> results/probes_extra_time/
+       ... gen --dataset smap|msl --score telemetry                 -> results/probes_extra_nasa/<dataset>/
+       ... analyze|tables <same options> [--ms 100]
 """
 import argparse
 import sys
@@ -218,7 +222,9 @@ def _auc(a, b):
     return (r[:len(a)].sum() - len(a) * (len(a) + 1) / 2) / (len(a) * len(b))
 
 
-def analyze_file(f: Path):
+def analyze_file(f: Path, ms=MS, skip_small=False):
+    """ms, skip_small: options of the extra settings (default = original E6 analysis);
+    skip_small skips (pool, m) when the pool has <= m windows (small NASA pools)."""
     from scipy.stats import kendalltau, ks_2samp
     from coda import conformal as cf
     z = dict(np.load(f))
@@ -268,7 +274,9 @@ def analyze_file(f: Path):
             row("B2", "-", len(fp_cal), cf.threshold(dv_cal, alpha))
             for p in pools:
                 fp, dv = z[f"fp32/{p}"], z[f"{v}/{p}"]
-                for m in MS:
+                for m in ms:
+                    if skip_small and m >= len(fp):
+                        continue
                     acc = {k: [] for k in METHODS}
                     for _ in range(REPEATS):
                         idx = rng.choice(len(fp), m, replace=False)
@@ -476,6 +484,215 @@ def tables_main(args):
     print(f"wrote {OUT}/e6_tables{tag}.md")
 
 
+# ------------------------------------------------------------------------------- extra settings
+# Options --protocol time (SMD with drift) and --dataset smap|msl [--score telemetry] run a reduced
+# set of pools through their own code path (gen_extra_*, analyze_extra, tables_extra); without these
+# options nothing above changes. Host models are retrained exactly as cache_scores.run does for that
+# setting (same splits, model, random stream, 3 threads) and checked against its cache folder.
+#   SMD time:  pools cal, held (the 10 % probe segment between fit and calibration), ar1 (= cached
+#              synth), other, var1, dec_gauss, other_resc, unif; generators exactly as in E6.
+#   SMAP/MSL:  same pools plus var1_bin. Column 0 is telemetry in [-1, 1], columns 1.. are binary 0/1
+#              command channels (most constant within a channel's fit data). All synthetic pools are
+#              clipped to the per-feature range of the fit data (as the cached synth pool); constant
+#              channels stay at their constant value. unif: uniform on the nominal range ([-1, 1] for
+#              telemetry, [0, 1] for commands; no private statistic). var1: Gaussian VAR(1) fitted on
+#              all non-constant channels, values clipped (command channels become continuous values in
+#              [0, 1], off the binary support). var1_bin: the same draws, with every non-constant
+#              command channel thresholded to 0/1 at the latent Gaussian quantile that gives the
+#              channel's fit rate of ones (probit / Gaussian-copula binarization); telemetry as var1.
+#              other_resc: values of command channels are not re-binarized.
+EXTRA_POOLS = ("cal", "held", "ar1", "other", "var1", "var1_bin", "dec_gauss", "other_resc", "unif")
+
+
+def extra_out(dataset: str, protocol: str, score: str = "all") -> Path:
+    if dataset == "smd":
+        return ROOT / "results" / f"probes_extra_{protocol}"
+    tag = dataset + ("" if protocol == "blocks" else f"_{protocol}") + ("" if score == "telemetry" else "_all")
+    return ROOT / "results" / "probes_extra_nasa" / tag
+
+
+def build_pools_extra(entity: str, seed: int, protocol: str):
+    """Train the host model as cache_scores.run (conv, window 64, width 32) and build EXTRA_POOLS."""
+    import tensorflow as tf
+    import probe_generators as G
+    from cache_scores import block_for, synth_windows
+    from scipy.stats import norm
+    from coda.data import entities, load_entity, make_splits, split_entity, windows
+    from coda.model import build_model, train
+
+    assert tf.config.threading.get_intra_op_parallelism_threads() == 3
+    ds, _ = split_entity(entity)
+    block = block_for(64)
+    # --- identical to cache_scores.run (same order of rng calls)
+    rng = np.random.default_rng(seed)
+    s = make_splits(entity, protocol=protocol, seed=seed, length=64, block=block)
+    model = train(build_model("conv", s.fit.shape[1], s.fit.shape[2], 32), s.fit, seed)
+    rep = s.fit[rng.choice(len(s.fit), min(N_REPRESENTATIVE, len(s.fit)), replace=False)]
+    ms = entities(ds, protocol, 64, block)
+    other_m = ms[(ms.index(entity) + 1) % len(ms)]
+    other_all = windows(load_entity(other_m)[0], s.fit.shape[1], 8 if ds == "smd" else 1)
+    other = other_all[rng.choice(len(other_all), min(N_POOL, len(other_all)), replace=False)]
+    lo, hi = (0, 1) if ds == "smd" else (s.fit.min((0, 1)), s.fit.max((0, 1)))
+    ar1 = synth_windows(s.fit, N_POOL, rng, lo=lo, hi=hi)          # = cached "synth" pool
+    # --- new pools, separate random stream
+    g = np.random.default_rng([seed, 6])
+    L, F = s.fit.shape[1:]
+    st = G.stats(s.fit)
+    clip = lambda x: np.clip(x, lo, hi).astype(np.float32)
+    pools = {"cal": s.cal, "test_normal": s.test_normal, "test_all": s.test_all, "held": s.probe_pool,
+             "ar1": ar1, "other": other}
+    if ds == "smd":
+        pools["unif"] = G.unif(N_POOL, L, F, g)
+        pools["var1"] = G.var1(st, N_POOL, L, g)
+        pools["dec_gauss"] = G.dec_gauss(model, s.fit, N_POOL, g)
+        pools["other_resc"] = G.rescale(other, other_all, st)
+        return s, model, rep, pools, other_m, st
+    nlo, nhi = np.zeros(F), np.ones(F)
+    nlo[0] = -1.0                                                   # telemetry range [-1, 1]
+    pools["unif"] = (nlo + (nhi - nlo) * g.uniform(size=(N_POOL, L, F))).astype(np.float32)
+    dev = G.var1_dev(st, N_POOL, L, g)
+    pools["var1"] = clip(st["mu"] + dev)
+    xb = st["mu"] + dev
+    for j in np.flatnonzero(st["act"]):
+        if j == 0:
+            continue
+        p = float(np.mean(s.fit[:, :, j] >= 0.5 * (lo[j] + hi[j])))   # fit rate of the upper value
+        cut = norm.ppf(1 - p) if 0 < p < 1 else (np.inf if p == 0 else -np.inf)
+        xb[:, :, j] = np.where(dev[:, :, j] / st["sd"][j] > cut, hi[j], lo[j])
+    pools["var1_bin"] = clip(xb)
+    # dec_gauss as probe_generators.dec_gauss, clipped to the fit range instead of [0, 1]
+    enc, dec = G.decoder_parts(model)
+    sub = s.fit[g.choice(len(s.fit), min(5000, len(s.fit)), replace=False)]
+    h = enc.predict(sub, batch_size=1024, verbose=0).astype(np.float64)
+    flat = h.reshape(len(h), -1)
+    m = flat.mean(0)
+    samp = np.maximum(m + g.normal(size=(N_POOL, flat.shape[1])) @ G._psd_sqrt(np.cov(flat - m, rowvar=False)).T, 0)
+    pools["dec_gauss"] = clip(dec.predict(samp.reshape((N_POOL,) + h.shape[1:]).astype(np.float32),
+                                          batch_size=1024, verbose=0))
+    # other_resc as probe_generators.rescale, clipped to the fit range
+    mu_o, sd_o = other_all.mean((0, 1)), other_all.std((0, 1))
+    z = np.where(sd_o > G.EPS, (other - mu_o) / np.maximum(sd_o, G.EPS), 0.0)
+    pools["other_resc"] = clip(st["mu"] + st["sd"] * z)
+    return s, model, rep, pools, other_m, st
+
+
+def gen_extra_run(entity: str, seed: int, protocol: str, score: str, out: Path):
+    from cache_scores import folder
+    from coda.data import split_entity
+    from coda.model import SCORE_CHANNELS, score_fp32
+    from coda.quantize import convert, score_int8
+    from coda.runtimes import build as build_runtime
+
+    t0 = time.time()
+    ds, name = split_entity(entity)
+    ch = SCORE_CHANNELS[score]
+    s, model, rep, pools, other_m, st = build_pools_extra(entity, seed, protocol)
+    arrs = {"test_win_labels": s.test_win_labels}
+    scorers = {"fp32": lambda x: score_fp32(model, x, channels=ch)}
+    for v in ("int8-pc", "w4a8"):
+        scorers[v] = (lambda tfl: (lambda x: score_int8(tfl, x, channels=ch)))(convert(model, rep, v))
+    scorers["espdl-s3"] = build_runtime("espdl-s3", model, rep, channels=ch)
+    for v, fn in scorers.items():
+        for k, x in pools.items():
+            arrs[f"{v}/{k}"] = fn(x)
+    cache_f, flags = ROOT / "results" / folder(ds, protocol, score) / f"{name}_seed{seed}.npz", {}
+    if cache_f.exists():
+        z = np.load(cache_f)
+        for v in scorers:
+            for mine, theirs in (("cal", "cal"), ("test_normal", "test_normal"), ("test_all", "test_all"),
+                                 ("ar1", "synth"), ("other", "other")):
+                flags[f"match/{v}/{mine}"] = np.array_equal(arrs[f"{v}/{mine}"], z[f"{v}/{theirs}"])
+    arrs.update(flags)
+    out.mkdir(parents=True, exist_ok=True)
+    tmp = out / f".{name}_seed{seed}.tmp.npz"
+    np.savez_compressed(tmp, other_machine=other_m, n_active=int(st["act"].sum()), **arrs)
+    tmp.replace(out / f"{name}_seed{seed}.npz")
+    ok = all(flags.values()) if flags else None
+    bad = [k[6:] for k, f in flags.items() if not f]
+    print(f"E6x {entity} seed{seed} done ({time.time() - t0:.0f}s) cache_match={ok} {bad if bad else ''}", flush=True)
+
+
+def gen_extra_main(args, out: Path):
+    from coda.data import entities, split_entity
+    pre = "" if args.dataset == "smd" else f"{args.dataset}/"
+    ents = [pre + m for m in args.machines] if args.machines else entities(args.dataset, args.protocol)
+    jobs = [(m, s) for m in ents for s in args.seeds]
+    for m, seed in jobs[args.worker::args.workers]:
+        if args.force or not (out / f"{split_entity(m)[1]}_seed{seed}.npz").exists():
+            gen_extra_run(m, seed, args.protocol, args.score, out)
+
+
+def analyze_extra(args, out: Path):
+    import functools
+    import pandas as pd
+    files = sorted(out.glob("*_seed*.npz"))
+    if args.seeds is not None:
+        files = [f for f in files if int(f.stem.split("seed")[1]) in args.seeds]
+    ms = tuple(args.ms) if args.ms else (MS if args.dataset == "smd" else (100,))  # m < 99 gives tau = inf at delta .01
+    with Pool(args.workers) as pool:
+        parts = pool.map(functools.partial(analyze_file, ms=ms, skip_small=True), files)
+    df = pd.DataFrame([r for p in parts for r in p[0]])
+    dd = pd.DataFrame([r for p in parts for r in p[1]])
+    mm = pd.DataFrame([p[2] for p in parts])
+    tag = "" if args.seeds is None else "_s" + "".join(map(str, args.seeds))
+    df.to_csv(out / f"e6_methods{tag}.csv", index=False)
+    dd.to_csv(out / f"e6_dist{tag}.csv", index=False)
+    mm.to_csv(out / f"e6_cache_match{tag}.csv", index=False)
+    print(f"{df.run.nunique()} runs -> {out}/e6_methods{tag}.csv ({len(df)} rows), e6_dist{tag}.csv ({len(dd)} rows)")
+    print(f"cache check: {int(mm.all_match.fillna(False).sum())} of {len(mm)} runs equal to the score cache bit for bit")
+
+
+def tables_extra(args, out: Path):
+    """Short markdown tables (alpha = 0.05 per m, plus worst case over alpha) -> <out>/e6_tables<tag>.md."""
+    import pandas as pd
+    tag = "" if args.seeds is None else "_s" + "".join(map(str, args.seeds))
+    df = pd.read_csv(out / f"e6_methods{tag}.csv")
+    mm = pd.read_csv(out / f"e6_cache_match{tag}.csv")
+    pools = [p for p in EXTRA_POOLS if p in set(df.pool)]
+    bad_runs = mm.run[mm.all_match != True]  # noqa: E712
+    lines = [f"E6 extra ({args.dataset}, {args.protocol} protocol, score {args.score}): {df.run.nunique()} runs, "
+             f"{df.run.str.split('_seed').str[0].nunique()} entities, delta = {DELTA}, {REPEATS} probe draws per run.",
+             f"Cache check: {int((mm.all_match == True).sum())} of {len(mm)} runs reproduce the score cache bit for bit "  # noqa: E712
+             f"(not matching: {', '.join(bad_runs) or 'none'}).",
+             "excess = mean over runs of (device FAR - host FAR), pp; draws>d = % of (run, draw) with excess > delta; "
+             "runs>d = % of runs whose mean excess over draws > delta; recall on anomalous test windows.", ""]
+    ref = df[df.method.isin(["B1", "B2"])].groupby(["method", "alpha", "variant"])[["excess", "xviol", "recall"]].mean()
+    ref[["excess", "xviol"]] *= 100
+    lines += ["## Reference: B1 (copy host threshold), B2 (recalibrate on device)", "",
+              _md(ref.reset_index().set_index("method")), ""]
+    pr = df[df.method.isin(METHODS)].copy()
+    pr["runbad"] = pr.excess > DELTA
+    cell = pr.groupby(["method", "pool", "variant", "alpha", "m"]).agg(
+        excess=("excess", "mean"), xviol=("xviol", "mean"), runbad=("runbad", "mean"), recall=("recall", "mean"),
+        n=("run", "nunique"))
+    for m in sorted(set(pr.m)):
+        c = cell.xs((0.05, m), level=("alpha", "m"))
+        t = c.xs("CODA", level="method").unstack("variant")
+        nr = t.n.max(axis=1)
+        t = pd.concat([t.excess[list(VARIANTS)] * 100, t.xviol[list(VARIANTS)] * 100, t.runbad[list(VARIANTS)] * 100,
+                       t.recall[list(VARIANTS)]], axis=1,
+                      keys=["excess", "draws>d %", "runs>d %", "recall"]).reindex([p for p in pools if p in set(c.reset_index().pool)])
+        t.columns = [f"{a} {b}" for a, b in t.columns]
+        t["runs"] = nr.reindex(t.index).astype(int).astype(str)
+        t.index.name = "pool"
+        lines += [f"## CODA (union), alpha = 0.05, m = {m}", "", _md(t), ""]
+        o = (c.excess * 100).unstack("variant").unstack("method")
+        o.columns = [f"{b} {a}" for a, b in o.columns]
+        o = o[[f"{mt} {v}" for mt in METHODS for v in VARIANTS]].reindex(t.index)
+        lines += [f"## Mean excess (pp) of every method, alpha = 0.05, m = {m}", "", _md(o), ""]
+    worst = (cell.excess.groupby(["method", "pool"]).max() * 100).unstack("method").reindex(pools)
+    wv = (cell.xviol.groupby(["method", "pool"]).max() * 100).unstack("method").reindex(pools)
+    t = pd.concat([worst[list(METHODS)], wv[["CODA"]].rename(columns={"CODA": "CODA worst draws>d %"})], axis=1)
+    t.index.name = "pool"
+    lines += ["## Worst mean excess (pp) over all alpha, m and back ends", "", _md(t), ""]
+    (out / f"e6_tables{tag}.md").write_text("\n".join(lines))
+    print(f"wrote {out}/e6_tables{tag}.md")
+
+
+def _extra(args) -> bool:
+    return getattr(args, "protocol", "blocks") != "blocks" or getattr(args, "dataset", "smd") != "smd"
+
+
 def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -495,7 +712,27 @@ def main():
     f.add_argument("--workers", type=int, default=1)
     t = sub.add_parser("tables")
     t.add_argument("--seeds", nargs="*", type=int, default=None)
+    for p_ in (g, a, t):   # extra settings (defaults = the original SMD blocks study above)
+        p_.add_argument("--protocol", choices=["blocks", "time"], default="blocks")
+        p_.add_argument("--dataset", choices=["smd", "smap", "msl"], default="smd")
+        p_.add_argument("--score", choices=["all", "telemetry"], default="all")
+        p_.add_argument("--out", type=Path, default=None,
+                        help="extra settings only (default results/probes_extra_<protocol> or probes_extra_nasa/<dataset>)")
+    a.add_argument("--ms", nargs="*", type=int, default=None, help="extra settings only (default 100 500 SMD, 100 NASA)")
     args = ap.parse_args()
+    if args.cmd != "feat" and (_extra(args) or args.score != "all" or args.out is not None):
+        if args.score == "telemetry" and args.dataset == "smd":
+            ap.error("--score telemetry is for smap/msl")
+        if args.dataset == "smd" and args.protocol == "blocks":
+            ap.error("the SMD blocks setting is the original study (run it without the extra options)")
+        out = args.out or extra_out(args.dataset, args.protocol, args.score)
+        if args.cmd == "gen":
+            import tensorflow as tf
+            tf.config.threading.set_intra_op_parallelism_threads(3)
+            gen_extra_main(args, out)
+        else:
+            {"analyze": analyze_extra, "tables": tables_extra}[args.cmd](args, out)
+        return
     {"gen": gen_main, "feat": feat_main, "analyze": analyze_main, "tables": tables_main}[args.cmd](args)
 
 

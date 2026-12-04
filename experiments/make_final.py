@@ -74,12 +74,13 @@ E4_COLS = ["run", "variant", "alpha", "source", "m", "method", "host_far", "far"
 # online baseline (results/e5_online.csv): method names of experiments/e5_online.py
 E5_METHODS = {"Host": "Host", "SQ": "SQ-W2000", "ACIh": "ACI-host-g0.005", "ACId": "ACI-dev-W2000-g0.005"}
 # CODA with an online floor (results/e8_drift.csv, experiments/e8_drift.py): max(CODA threshold, tracker)
+E6X_POOLS = ["cal", "held", "var1", "var1_bin"]              # var1_bin: command channels of VAR(1) draws set to 0/1
 E8_METHODS = ["CODA", "Track", "MAX-Track"]
 E6_POOLS = [("cal", "in-domain"), ("held", "reserve pool"), ("var1", "VAR(1)"), ("ar1", "AR(1)"),
             ("other", "other machine")]
 # stronger 4-bit models (docs/results_w4better.md): clipping range searched for weight MSE; fine-tuned weights
 W4_FOLDER, W4S = "scores_blocks_w4better", ["w4a8-mse", "w4a8-qat"]
-TABLES = ["e4", "e5", "e6", "e6_cells", "e6_fd", "auc", "dominance", "splits", "models", "deltas", "w4", "w4_auc", "e8"]
+TABLES = ["e4", "e5", "e6", "e6_cells", "e6_fd", "auc", "dominance", "splits", "models", "deltas", "w4", "w4_auc", "e8", "e6x"]
 
 
 # =============================================================================== stage 1: extract
@@ -235,6 +236,16 @@ def extract() -> dict:
                            "n_test_normal": len(z["fp32/test_normal"])})
     t["auc"], t["dominance"], t["splits"] = pd.DataFrame(auc), pd.DataFrame(dom), pd.DataFrame(splits)
     t["deltas"] = pd.DataFrame(dsens)
+
+    # synthetic probes under drift and on SMAP / MSL (docs/results_probe_sources_extra.md): CODA only
+    parts = []
+    for setting, sub, m in (("time", "probes_extra_time", M_MAIN), ("smap", "probes_extra_nasa/smap", M_NASA),
+                            ("msl", "probes_extra_nasa/msl", M_NASA)):
+        assert pd.read_csv(RES / sub / "e6_cache_match.csv").all_match.all(), sub   # scores equal the score caches
+        d = pd.read_csv(RES / sub / "e6_methods.csv")
+        d = d[(d.method == "CODA") & (d.alpha == ALPHA) & (d.m == m) & d.pool.isin(E6X_POOLS)]
+        parts.append(d[["run", "variant", "pool", "excess", "xviol"]].assign(setting=setting))
+    t["e6x"] = pd.concat(parts).sort_values(["setting", "pool", "variant", "run"])
 
     e8 = pd.read_csv(RES / "e8_drift.csv", usecols=["run", "variant", "alpha", "method", "far", "excess", "xviol",
                                                     "recall_win", "recall_evt"])
@@ -742,6 +753,36 @@ def build(t: dict):
     N.f("OnlineOverMax", max(over), 0)
     N.i("OnlineWindow", 2000)
     assert E5_METHODS["SQ"].endswith(f"W{N.d['OnlineWindow']}")
+
+    # ---- synthetic probes under drift (SMD time split) and on SMAP / MSL
+    e6x = t["e6x"]
+
+    def x6(setting, pool, v):
+        return e6x[(e6x.setting == setting) & (e6x.pool == pool) & (e6x.variant == v)].sort_values("run")
+
+    assert x6("time", "var1", "w4a8").run.nunique() == n_runs
+    for v, tag in (("w4a8", "Four"), ("espdl-s3", "Esp")):
+        d = x6("time", "var1", v)
+        N.f(f"DriftVar{tag}", 100 * d.excess.mean())
+        N.ci(f"DriftVar{tag}CI", *(100 * x for x in boot_ci(d.run, d.excess)))
+        N.f(f"DriftVar{tag}Viol", 100 * d.xviol.mean())
+        N.f(f"DriftHeld{tag}Viol", 100 * x6("time", "held", v).xviol.mean(), 0)
+    N.f("DriftVarOK", math.floor(100 - max(100 * x6("time", "var1", v).xviol.mean() for v in V3)), 0)
+    for v in V3:
+        assert x6("time", "var1", v).excess.mean() < 0
+    N.f("MslVarMax", max(100 * x6("msl", "var1", v).excess.mean() for v in V3), signed=True)
+    assert N.d["MslVarMax"] != "" and max(x6("msl", "var1", v).excess.mean() for v in V3) <= DELTA
+    sv, sc, sb = (x6("smap", pool, "w4a8") for pool in ("var1", "cal", "var1_bin"))
+    assert sv.excess.mean() > DELTA                           # "not on SMAP at W4A8"
+    N.f("SmapVarFour", 100 * sv.excess.mean(), signed=True)
+    N.ci("SmapVarFourCI", *(100 * x for x in boot_ci(sv.run, sv.excess)))
+    N.f("SmapVarFourViol", 100 * sv.xviol.mean(), 0)
+    N.f("SmapCalFourViol", 100 * sc.xviol.mean(), 0)
+    N.f("SmapBinFourViol", 100 * sb.xviol.mean())
+    N.f("SmapBinEspViol", 100 * x6("smap", "var1_bin", "espdl-s3").xviol.mean(), 0)
+    N.f("SmapCalEspViol", 100 * x6("smap", "cal", "espdl-s3").xviol.mean(), 0)
+    binmax = max(x6(st, "var1_bin", v).excess.mean() for st in ("smap", "msl") for v in V3)
+    assert binmax < 0                                         # "negative on every back end of both datasets"
 
     # ---- CODA with an online floor (time split): threshold max(tau_d, online tracker)
     e8 = t["e8"]
