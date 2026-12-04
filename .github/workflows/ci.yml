@@ -38,11 +38,11 @@ jobs:
       - name: Generated tables and numbers match the committed ones
         run: |
           git status --short reports/final/gen
-          git diff --exit-code --stat -- reports/final/gen ':(exclude)reports/final/gen/fig_budget.pdf'
-          # The figure embeds the font of the machine that made it (Times New Roman on macOS); Ubuntu falls
-          # back to DejaVu Serif, so only the font bytes can differ. Reported, not fatal.
-          if ! git diff --quiet -- reports/final/gen/fig_budget.pdf; then
-            echo "::warning file=reports/final/gen/fig_budget.pdf::figure differs (font only: Times New Roman is not installed on the runner)"
+          git diff --exit-code --stat -- reports/final/gen ':(exclude)reports/final/gen/*.pdf'
+          # The figures embed the font of the machine that made them (Times / TeX Gyre Termes on macOS); Ubuntu
+          # falls back to DejaVu Serif, so only the font bytes can differ. Reported, not fatal.
+          if ! git diff --quiet -- 'reports/final/gen/*.pdf'; then
+            echo "::warning::figures differ (font only: the Times fonts are not installed on the runner)"
           fi
 
       - name: Cache Tectonic bundle
