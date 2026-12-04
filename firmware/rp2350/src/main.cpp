@@ -24,8 +24,24 @@ const char* board_name(void) { return CODA_BOARD_NAME; }
 
 void setup() {
   Serial.begin(115200);
+#ifdef CODA_BOOT_DEBUG
+  // Diagnostic build: give USB time to enumerate, then report each setup step.
+  delay(3000);
+  Serial.println("boot: usb ok");
+  Serial.flush();
+#endif
+#ifndef CODA_NO_DWT
   g_dwt = coda_dwt_init(0);
+#endif
+#ifdef CODA_BOOT_DEBUG
+  Serial.print("boot: dwt="); Serial.println(g_dwt ? 1 : 0);
+  Serial.flush();
+#endif
   coda_setup();
+#ifdef CODA_BOOT_DEBUG
+  Serial.println("boot: setup ok");
+  Serial.flush();
+#endif
 }
 
 void loop() { coda_poll(); }

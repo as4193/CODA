@@ -175,9 +175,19 @@ If the board does not show up as a serial port after flashing: the build targets
 for the Pico 2 W change `board = rpipico2` to `board = rpipico2w` in `firmware/rp2350/platformio.ini`
 and flash again. (Not tested: no board was connected when this was written.)
 
+## Real Pico 2 W run (Dec 4, 2026)
+
+Flashed with `firmware/flash.sh pico2w` (new env `pico2w`, board `rpipico2w`). The normal build did not
+enumerate as a USB serial port on this board; the diagnostic build `pico2w_debug` (waits 3 s after reset,
+`-DCODA_BOOT_DEBUG`) does, and was used for all runs (flash it by copying
+`firmware/rp2350/.pio/build/pico2w_debug/firmware.uf2` to the RP2350 drive while holding BOOTSEL).
+Result (`firmware/emu/compare_targets.py pico2w qemu-cortex-m33`): 9 runs (3 machines x 3 variants x 500
+probes), **4500/4500 scores bit-identical to the emulated Cortex-M33 and to host TFLite**, max difference 0.
+Cycles per inference about 1.68 M at 150 MHz (11.2 ms), 1.11 cycles per emulated instruction; tensor arena
+15,220 B (same as emulation). Root cause of the non-enumerating normal build not investigated.
+
 ## Not verified
 
-- Nothing here was run on real hardware. The Pico 2 W run above is the check.
 - Instruction counts are not latency, and nothing here measures energy.
 - ESP-DL was run with the ESP32-S3 model only (`espdl-s3`), not the ESP32-P4 one.
 - Seeds 1-4 and other machines were not run in the emulators.
