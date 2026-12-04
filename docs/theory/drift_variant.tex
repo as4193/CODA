@@ -1,0 +1,112 @@
+\documentclass[conference]{IEEEtran}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}{Proposition}
+\newtheorem{corollary}{Corollary}
+\theoremstyle{remark}
+\newtheorem{remark}{Remark}
+\newcommand{\Prob}{\mathbb P}
+\newcommand{\E}{\mathbb E}
+\newcommand{\FAR}{\mathrm{FAR}}
+\newcommand{\one}{\mathbf 1}
+
+\begin{document}
+\title{CODA+online: a drift-handling variant\\{\normalsize What the CODA floor guarantees, and what it does not}}
+\author{\IEEEauthorblockN{Abdelaziz Saud}\IEEEauthorblockA{University of Sharjah}}
+\maketitle
+
+\begin{abstract}
+CODA fixes one threshold $\tau_d$ per back end and promises a false-alarm rate at most $\delta$ above the host's. Under drift the host rate itself is far above $\alpha$, and CODA inherits it. A label-free online threshold lowers the rate but has no tie to the host and loses recall in long anomalies. We study the combination $t_t=\max(\tau_d,u_t)$. Its alarm set is the intersection of the two alarm sets, so every bound on CODA's false alarms is inherited on every stretch of the stream and for every online component (Proposition~\ref{prop:inh}). Nothing is gained on the missed-detection side: recall is at most that of either part (Corollary~\ref{cor:rec}). A cap gives a deterministic sandwich and therefore a recall floor (Proposition~\ref{prop:cap}); an ACI-style tracker gives a deterministic bound on the overall alarm rate (Proposition~\ref{prop:track}). Alarm gating is an empirical design choice whose worst case is CODA itself. Notation and Theorem ``Device matches host'' are those of \texttt{theory.tex}. Experiments: \texttt{experiments/e8\_drift.py}, \texttt{docs/results\_drift\_variant.md}.
+\end{abstract}
+
+\section{Setting}
+The device sees a stream of windows $X_1,\dots,X_T$ with device scores $s_t=s_d(X_t)$ and host scores $s(X_t)$; $y_t\in\{0,1\}$ marks anomalous windows and is never observed. The laws of the $X_t$ are arbitrary and may change with $t$ (drift). CODA uses the fixed threshold $\tau_d=\tau+\hat q_d$ and raises $A^{\mathrm C}_t=\one[s_t>\tau_d]$.
+
+An \emph{online component} is any sequence $u_1,\dots,u_T$ with values in $[-\infty,+\infty]$. In practice $u_t$ is causal and label-free, that is, a function of $\tau_d$ and $s_1,\dots,s_{t-1}$: the sliding conformal $(1-\alpha)$ quantile of the last $W$ scores (SQ), or the tracker $u_{t+1}=u_t\exp\bigl(g(\one[s_t>u_t]-\alpha)\bigr)$, which is adaptive conformal inference applied to the log threshold with the alarm as the error signal. \emph{CODA+online} uses
+\begin{equation}\label{eq:max}
+t_t=\max(\tau_d,u_t),\qquad A_t=\one[s_t>t_t].
+\end{equation}
+For a set of windows $I\subseteq\{1,\dots,T\}$ let $\FAR(I)=\sum_{t\in I,\,y_t=0}A_t\big/\#\{t\in I:y_t=0\}$, and likewise $\FAR^{\mathrm C}(I)$ for CODA and $\FAR^{\mathrm h}(I)$ for the host with threshold $\tau$.
+
+\section{What is guaranteed}
+\begin{proposition}[Inheritance]\label{prop:inh}
+For every score sequence, every $\tau_d$, and every online component (causal or not, gated, capped, or adversarial),
+\begin{equation}\label{eq:and}
+A_t=A^{\mathrm C}_t\cdot\one[s_t>u_t]\le A^{\mathrm C}_t\qquad\text{for all }t.
+\end{equation}
+Hence $\FAR(I)\le\FAR^{\mathrm C}(I)$ and $\FAR(I)-\FAR^{\mathrm h}(I)\le\FAR^{\mathrm C}(I)-\FAR^{\mathrm h}(I)$ for every $I$, in particular for the whole test period and for every chunk of it.
+\end{proposition}
+\begin{proof}
+$s_t>\max(\tau_d,u_t)$ holds if and only if $s_t>\tau_d$ and $s_t>u_t$. Sum~\eqref{eq:and} over the normal windows of $I$.
+\end{proof}
+
+\begin{corollary}[Inherited bounds]\label{cor:inh}
+Every upper bound on CODA's false-alarm rate or on its excess over the host holds for CODA+online with the same constants and under the same assumptions, window by window:
+(i) if calibration, probe, and test windows are exchangeable, $\Prob(A_t=1)\le\alpha+\delta$ for a normal $X_t$;
+(ii) if $X_t$ has any law $P_t$ and the probe shifts dominate the shifts of the host-accepted windows under $P_t$ (the condition of the relative theorem), then $\E\bigl[\Prob(A_t=1)-P_t(s(X)>\tau)\bigr]\le\delta$, and with the PAC rank the excess is at most $\delta$ with probability at least $1-\gamma$ over the probes, simultaneously for all $t$ whose law satisfies the condition.
+\end{corollary}
+\begin{proof}
+By~\eqref{eq:and}, $\Prob(A_t=1)\le\Prob(s_d(X_t)>\tau_d)$. Apply the marginal theorem for (i) and the relative theorem for (ii). The PAC event concerns $\hat q_d$ only, so it holds for all $t$ at once.
+\end{proof}
+
+The proof does not use how $u_t$ is computed. The online part can therefore be tuned, replaced, or even be faulty without touching the guarantee: online adaptation can only remove alarms. The guarantee is exactly as strong as CODA's. If the dominance condition fails, as measured under drift on SMD, CODA's control is an empirical margin, and CODA+online inherits that margin, not a theorem.
+
+\begin{proposition}[Cap: a deterministic sandwich]\label{prop:cap}
+Let $c\ge0$ and $t_t=\max\bigl(\tau_d,\min(u_t,\tau_d+c)\bigr)$. Then $\tau_d\le t_t\le\tau_d+c$ for all $t$, so
+\[\one[s_t>\tau_d+c]\le A_t\le\one[s_t>\tau_d].\]
+The rule has at most CODA's false alarms and at least the detections of the static threshold $\tau_d+c$, on every stretch and for every online component.
+\end{proposition}
+\begin{proof}
+$\min(u_t,\tau_d+c)\le\tau_d+c$ and $\tau_d\le\tau_d+c$ give the upper bound; the maximum gives the lower one.
+\end{proof}
+The experiments use the multiplicative form $\tau_d+c=k\,\tau_d$, which is the same statement because scores are nonnegative. The cap is the only variant with a guarantee on the detection side, and it is only as good as the static threshold $k\,\tau_d$.
+
+\begin{proposition}[Tracker: overall alarm rate]\label{prop:track}
+Let all scores lie in $[a,b]$ with $0<a\le b$, let $u_1\in[a,b]$, and let $u_t$ follow the tracker with step $g>0$. Then for every score sequence the rule~\eqref{eq:max} satisfies
+\[\frac1T\sum_{t=1}^{T}A_t\le\alpha+\frac{\log(b/a)/g+1}{T}.\]
+Consequently $\FAR\le\bigl(\alpha+\varepsilon_T\bigr)/(1-\pi)$ and window recall $\le(\alpha+\varepsilon_T)/\pi$, where $\pi$ is the share of anomalous windows and $\varepsilon_T$ the second term above.
+\end{proposition}
+\begin{proof}
+Let $B_t=\one[s_t>u_t]$. If $u_t\ge b$ then $B_t=0$ and $u$ decreases, so $u$ can exceed $b$ only by one upward step from a value below $b$: $u_t\le b\,e^{g(1-\alpha)}$ for all $t$. Since $\log u_{T+1}-\log u_1=g\sum_t(B_t-\alpha)$ and $u_1\ge a$, we get $\sum_t(B_t-\alpha)\le\log(b/a)/g+(1-\alpha)$. Finally $A_t\le B_t$ by~\eqref{eq:and}. The false alarms and the detections are each at most the total number of alarms.
+\end{proof}
+This is an absolute bound that needs no assumption on the data, but it bounds the alarm budget, not the false alarms as such: the same inequality caps the recall. It does not hold for the sliding quantile (a strictly increasing score sequence alarms at every step).
+
+\section{What is not guaranteed}
+\begin{corollary}[No gain in recall]\label{cor:rec}
+If $u_t$ does not depend on the alarms of the combined rule (SQ, tracker), then on every set of anomalous windows the detections of CODA+online are the intersection of CODA's and those of the online rule $\one[s_t>u_t]$. Window recall and event recall are at most the minimum of the two, and at least their sum minus one for window recall.
+\end{corollary}
+\begin{proof}
+Equation~\eqref{eq:and} and the Bonferroni inequality.
+\end{proof}
+
+\begin{remark}[Missed anomalies]
+There is no lower bound on recall. For SQ, consider an anomaly of $L>W$ windows whose scores are exchangeable among themselves. After its first $W$ windows the buffer holds anomalous scores only, and each further window alarms with probability at most $\alpha$ by the conformal lemma. Expected window recall on the segment is at most $\bigl(W+\alpha(L-W)\bigr)/L$, however large the scores are. A level shift of the anomaly is absorbed like a level shift of normal data, because without labels the two are the same event.
+\end{remark}
+
+\begin{remark}[No absolute level under drift]
+$\FAR\le\min(\FAR^{\mathrm C},\FAR^{\mathrm{online}})$ pathwise, and no more. SQ has false-alarm probability at most $\alpha$ for window $t$ only if $s_t$ is exchangeable with the $W$ scores before it, which fails at every change point and whenever anomalies sit in the buffer. The target $\alpha+\delta$ under drift is thus reached empirically, not by theorem. Proposition~\ref{prop:track} is the only distribution-free absolute statement, and it concerns all alarms.
+\end{remark}
+
+\begin{remark}[Alarm gating]
+In the gated variant a score is not admitted to the buffer while the device is inside a run of consecutive alarms of length in $(R,H]$. The aim is to stop the threshold from climbing during a long anomaly. Proposition~\ref{prop:inh} still holds, since it holds for every $u_t$. Corollary~\ref{cor:rec} does not: the gate changes $u_t$. Two feedback risks follow. (a) \emph{Lock.} After an upward level shift of normal scores every window alarms, nothing is admitted, and the threshold stays low; with $H=\infty$ this is permanent. The floor bounds the damage: the locked rule raises at most CODA's alarms, so the worst case of gating is CODA, and a finite $H$ ends the lock after $H$ windows. (b) \emph{Ratchet.} With $R=0$ every alarmed score is withheld, the buffer is censored from above, its quantile falls, and more scores are censored; $u_t$ drifts down to the floor and the rule returns to CODA. The gate parameters $R$ and $H$ trade these risks against recall and have no principled value; we treat them as empirical.
+\end{remark}
+
+\section{Summary}
+\begin{center}
+\footnotesize
+\begin{tabular}{@{}p{0.37\columnwidth}p{0.55\columnwidth}@{}}
+\toprule
+Claim & Status\\
+\midrule
+False alarms $\subseteq$ CODA's, on every stretch & proved, no assumption (Prop.~\ref{prop:inh})\\
+Excess over host $\le\delta$ & proved under CODA's dominance condition (Cor.~\ref{cor:inh}); the condition is not met on SMD under drift, so empirical there\\
+$\FAR\le\alpha+\delta$ & only under exchangeability; empirical under drift\\
+Alarm rate $\le\alpha+\varepsilon_T$ (tracker) & proved, all alarms (Prop.~\ref{prop:track})\\
+Detections $\supseteq$ those of $k\,\tau_d$ (cap) & proved (Prop.~\ref{prop:cap})\\
+Recall close to CODA or host & not guaranteed; at most the minimum of the parts (Cor.~\ref{cor:rec})\\
+Gating helps recall & empirical; worst case is CODA\\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{document}
