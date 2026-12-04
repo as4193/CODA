@@ -1,0 +1,82 @@
+--- a/experiments/make_final.py
++++ b/experiments/make_final.py
+@@ -188,12 +188,23 @@
+     if "abs_diff_vs_simulator" in j:                          # ESP-DL chip vs batch-simulated score cache
+         out["max_abs_diff_vs_simulator"] = j["abs_diff_vs_simulator"]["max"]
+     emu = boards_dir / ("qemu-cortex-m33" + name[len(out["target"]):] + ".json")
+-    if not out["emulated"] and emu.exists():                  # real board vs emulated Cortex-M33, same model
++    if not out["emulated"] and out["target"].startswith("pico2") and emu.exists():   # real Pico vs emulated M33
+         e = json.loads(emu.read_text())
+         k = min(j["m"], e["m"])
+         a, b = (np.array(r["scores_device"][:k], np.float32) for r in (j, e))
+         out["n_identical_to_qemu_m33"], out["m_vs_qemu_m33"] = int(np.sum(a == b)), k
+         out["qemu_m33_instr_p50"] = e["latency"]["cycles_invoke"]["p50"]
++    emu = boards_dir / ("qemu-" + name + ".json")             # real ESP32-S3 vs the same image under QEMU
++    if not out["emulated"] and out["target"].startswith("esp32s3"):
++        assert "://" not in str(j.get("port") or ""), f"{name}: named like a real board but run on an emulator port"
++        if emu.exists():
++            e = json.loads(emu.read_text())
++            k = min(j["m"], e["m"])
++            a, b = (np.array(r["scores_device"][:k], np.float32) for r in (j, e))
++            out["n_identical_to_qemu"], out["m_vs_qemu"] = int(np.sum(a == b)), k
++            out["qemu_instr_p50"] = e["latency"]["cycles_invoke"]["p50"]
++        if "clock_check" in j:                                # cycle counter timed with the host clock (ESP-DL runs)
++            out["clock_check_hz"] = j["clock_check"]["measured_hz"]
+     return out
+ 
+ 
+@@ -258,7 +269,7 @@
+     t["models"] = ab[["config", "n_params", "kb"]].drop_duplicates("config").sort_values("config")
+ 
+     bdir = RES / "boards"
+-    paths = [p for p in sorted(bdir.glob("*.json")) if p.name.startswith(("qemu-", "pico2"))]
++    paths = [p for p in sorted(bdir.glob("*.json")) if p.name.startswith(("qemu-", "pico2", "esp32s3"))]
+     t["boards"] = [_board_summary(p, bdir) for p in paths]
+     if not t["boards"]:                                       # no board/emulator runs here (e.g. Docker "full")
+         print(f"note: no board JSONs in {bdir}; hardware table from {DATA.relative_to(ROOT)}/boards.json")
+@@ -939,6 +950,45 @@
+             N.f("PicoCyclesPerInstr", float(np.median([j["cycles_invoke_p50"] / j["qemu_m33_instr_p50"] for j in emu])), 2)
+     else:
+         hw_rows.append(r"Pico~2~W (real), CMSIS-NN & \tbd & \tbd & \tbd & -- & \tbd\\")
++    # real ESP32-S3-DevKitC-1 (firmware/run_esp32s3_real.sh): the two images of the QEMU rows, so the same flash size
++    ms_real = {}
++    for prefix, label, key, tag in [
++            ("esp32s3", "ESP32-S3 (real), ESP-NN", "n_bit_identical_to_host_tflite", "EspReal"),
++            ("esp32s3-espdl", "ESP32-S3 (real), ESP-DL", "n_bit_identical_to_simulator_b1", "EspDlReal")]:
++        js = target(prefix, emulated=False)
++        if not js:
++            hw_rows.append(rf"{label} & \tbd & \tbd & \tbd & -- & \tbd\\")
++            continue
++        same, tot = sum(j[key] for j in js), sum(j["m"] for j in js)
++        ms = float(np.median([j["ms_invoke_median"] for j in js]))
++        mem = max(j["arena_used_bytes"] for j in js) / 1024
++        kib = flash["qemu-" + prefix] / 1024
++        hw_rows.append(f"{label} & {same}/{tot} & {kib:.0f} & {mem:.1f} & -- & {ms:.1f}\\\\")
++        ms_real[tag] = ms
++        N.i(f"{tag}Same", same), N.i(f"{tag}Total", tot)
++        N.f(f"{tag}Ms", ms), N.f(f"{tag}Mem", mem), N.f(f"{tag}Flash", kib, 0)
++        emu = [j for j in js if "n_identical_to_qemu" in j]
++        if emu:
++            N.i(f"{tag}EmuSame", sum(j["n_identical_to_qemu"] for j in emu))
++            N.i(f"{tag}EmuTotal", sum(j["m_vs_qemu"] for j in emu))
++            N.f(f"{tag}CyclesPerInstr", float(np.median([j["cycles_invoke_p50"] / j["qemu_instr_p50"] for j in emu])), 2)
++    esp_real = target("esp32s3", emulated=False)
++    dl_real = {j["machine"]: j for j in target("esp32s3-espdl", emulated=False)}
++    if esp_real:
++        N.f("EspRealMhz", esp_real[0]["cpu_hz"] / 1e6, 0)
++        N.f("EspRealProbeSeconds", float(np.median([j["seconds"] for j in esp_real])), 0)
++    if dl_real:
++        N.i("EspDlRealBatchSame", sum(j["n_bit_identical_to_simulator"] for j in dl_real.values()))
++        mant, expo = f"{max(j['max_abs_diff_vs_simulator'] for j in dl_real.values()):.0e}".split("e")
++        N.put("EspDlRealBatchDiff", rf"\ensuremath{{{mant}\times10^{{{int(expo)}}}}}")
++        clock = [j["clock_check_hz"] for j in dl_real.values() if "clock_check_hz" in j]
++        if clock:
++            N.f("EspRealClockMhz", float(np.median(clock)) / 1e6, 1)
++    if esp_real and dl_real:
++        ratio = [dl_real[j["machine"]]["shift_mean"] / j["shift_mean"] for j in esp_real
++                 if j["variant"] == "int8-pc" and j["machine"] in dl_real]
++        N.f("RealShiftRatioMin", min(ratio), 0), N.f("RealShiftRatioMax", max(ratio), 0)
++        N.f("EspDlRealSpeedup", ms_real["EspReal"] / ms_real["EspDlReal"], 0)
+     write("tab_hw.tex", table(
+         r"Hardware targets (CMSIS-NN and ESP-NN: kernels of TFLM). Identical: probe scores equal to the host "
+         r"reference bit for bit. Flash and Mem.\ in KiB (flash with ESP-IDF on the ESP32-S3; Mem.: TFLM tensor arena, "

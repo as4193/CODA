@@ -22,9 +22,22 @@ class BoardError(RuntimeError):
 
 
 class Board:
-    def __init__(self, port: str, baud: int = 921600, timeout: float = 5.0):
+    def __init__(self, port: str, baud: int = 921600, timeout: float = 5.0, esp_reset: bool = False):
+        """esp_reset: for a real ESP32 dev board on its USB-to-UART bridge. The bridge's DTR and RTS lines
+        drive the chip's BOOT (GPIO0) and reset (EN) pins, so leave both lines idle and reset the chip once:
+        it then always starts the flashed firmware (never the ROM download mode), from a known state."""
         import serial
-        if "://" in port:  # e.g. socket://127.0.0.1:5555 = an emulator's serial port over TCP (firmware/emu)
+        if esp_reset and "://" not in port:
+            s = serial.Serial()
+            s.port, s.baudrate, s.timeout = port, baud, timeout
+            s.dtr = False  # GPIO0 stays high = normal boot
+            s.rts = False
+            s.open()
+            s.rts = True   # EN low: chip in reset
+            time.sleep(0.1)
+            s.rts = False  # release: the firmware boots (about 0.3 s)
+            time.sleep(0.5)
+        elif "://" in port:  # e.g. socket://127.0.0.1:5555 = an emulator's serial port over TCP (firmware/emu)
             s = serial.serial_for_url(port, timeout=timeout)
         else:
             try:
@@ -36,7 +49,7 @@ class Board:
             except OSError:    # pseudo-terminals (firmware/host simulator) have no modem lines
                 s = serial.Serial(port, 115200, timeout=timeout)  # baud is ignored on a pty
         self.ser = s
-        self.info = self._hello()
+        self.info = self._hello(10 if esp_reset else 6)
 
     def close(self):
         self.ser.close()

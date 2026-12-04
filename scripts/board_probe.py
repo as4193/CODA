@@ -33,7 +33,7 @@ DELTA = 0.01
 
 def run_board(args, tfl, probes):
     from coda_serial import Board
-    b = Board(args.port, args.baud)
+    b = Board(args.port, args.baud, esp_reset=args.esp_reset)
     print(f"board: {b.info['board']} ({b.info['backend']}, {b.info['cpu_hz'] / 1e6:.0f} MHz)")
     t0 = time.time()
     info = b.load_model(tfl)
@@ -114,6 +114,9 @@ def main():
     ap.add_argument("--cycle-scale", type=float, default=1.0,
                     help="multiply the cycle counts the firmware reports by this (emulators only: turns "
                          "an emulated clock into guest instruction counts, see docs/emulation.md)")
+    ap.add_argument("--esp-reset", action="store_true",
+                    help="real ESP32 dev board on its USB-to-UART port: reset the chip through the bridge's "
+                         "RTS line before talking to it and keep DTR idle (docs/esp32s3_real.md)")
     ap.add_argument("--out", default=str(ROOT / "results" / "boards"))
     a = ap.parse_args()
     if not a.dry_run and not a.port:

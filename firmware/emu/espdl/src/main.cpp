@@ -25,7 +25,9 @@
 #include "sdkconfig.h"
 
 #define CODA_UART UART_NUM_0
+#ifndef CODA_BAUD  // env esp32s3_115k builds with 115200 (fallback for the real board, docs/esp32s3_real.md)
 #define CODA_BAUD 921600
+#endif
 #define MODEL_CAPACITY (128 * 1024)
 #define CMD_CAL 0x20
 #define CMD_RECON 0x21

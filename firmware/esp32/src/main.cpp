@@ -9,7 +9,9 @@
 #include "sdkconfig.h"
 
 #define CODA_UART UART_NUM_0
+#ifndef CODA_BAUD  // env esp32s3_115k builds with 115200 (fallback for the real board, docs/esp32s3_real.md)
 #define CODA_BAUD 921600
+#endif
 
 extern "C" {
 int board_read(uint8_t* buf, int max) {
