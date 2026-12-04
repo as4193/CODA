@@ -1,0 +1,33 @@
+# Build context = the tracked sources only; outputs, datasets and local tooling stay outside the image.
+.git
+.github
+.claude
+.venv
+**/.venv
+**/__pycache__
+**/*.pyc
+results/
+data/*
+!data/smd_sha256.txt
+!data/nasa_sha256.txt
+models/
+my_guide/
+course_materials/
+# firmware build directories and downloaded toolchains / components
+firmware/.pio-venv/
+firmware/third_party/
+firmware/lib/tflm/
+**/.pio/
+**/build/
+**/managed_components/
+firmware/host/coda_host
+firmware/emu/cortex_m33/coda_m33.elf
+# LaTeX outputs
+**/*.aux
+**/*.log
+**/*.out
+**/*.bbl
+**/*.blg
+**/*.synctex.gz
+reports/final/*.pdf
+.DS_Store

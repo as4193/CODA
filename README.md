@@ -14,7 +14,25 @@ Course project, 1501830 Topics in Artificial Intelligence, University of Sharjah
 - `docs/`: theory notes (`theory/`), literature review, results, hardware guide
 - `proposal/`, `reports/`: course deliverables (IEEEtran)
 
-## Reproduce
+## Reproduce in one command
+The paper (every table, the figure and every number) is rebuilt from the run-level aggregates tracked in `reports/final/data/`, in a few minutes, without data or training. The check fails if a regenerated table or number differs from the committed `reports/final/gen/`.
+
+With Docker (CPU, linux/amd64 or arm64):
+```sh
+docker build -t coda .
+docker run --rm -v "$PWD/out:/out" coda        # tests + tables/numbers (byte-checked) + PDF -> out/paper.pdf
+docker run --rm -v "$PWD/data:/coda/data" -v "$PWD/results:/coda/results" coda full   # download + full rerun (hours)
+```
+
+Without Docker (Python 3.11, [Tectonic](https://tectonic-typesetting.github.io) 0.17):
+```sh
+uv venv --python 3.11 .venv && uv pip install --python .venv/bin/python -r requirements.lock
+scripts/reproduce.sh            # = pytest, make_final.py --from-data (byte check), tectonic -> reports/final/paper.pdf
+scripts/reproduce.sh full       # download SMD/NASA and rerun the whole pipeline into results/ (hours)
+```
+The figure `fig_budget.pdf` embeds Times New Roman; on systems without that font it falls back to DejaVu Serif and differs in its font bytes only (reported, not an error). The `full` target reruns everything on the host side; the hardware table needs the board and emulator runs (`firmware/`, `docs/emulation.md`) and otherwise comes from `reports/final/data/boards.json`. CI (`.github/workflows/ci.yml`) runs the same check on every push.
+
+## Reproduce step by step
 ```sh
 uv venv --python 3.11 .venv
 uv pip install --python .venv/bin/python -r requirements.lock

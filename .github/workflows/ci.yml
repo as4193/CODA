@@ -1,0 +1,70 @@
+# Fast check that the paper is reproducible from the tracked aggregates (no datasets, no training).
+name: ci
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  paper:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      TF_NUM_INTRAOP_THREADS: "3"
+      TF_CPP_MIN_LOG_LEVEL: "2"
+      MPLBACKEND: Agg
+      TECTONIC_VERSION: "0.17.0"
+      TECTONIC_SHA256: 8533d07f9ccbd7a65824b9e0459041bca34af1eb33daba48f59215593753a3b7  # x86_64-unknown-linux-musl
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.lock
+
+      - name: Install requirements.lock (CPU-only torch)
+        run: |
+          python -m pip install torch==2.14.1 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -r requirements.lock
+
+      - name: Unit tests (tests needing SMD / NASA skip themselves; data/ is empty here)
+        run: python -m pytest -q tests
+
+      - name: Regenerate tables, figure and numbers from reports/final/data
+        run: python experiments/make_final.py --from-data
+
+      - name: Generated tables and numbers match the committed ones
+        run: |
+          git status --short reports/final/gen
+          git diff --exit-code --stat -- reports/final/gen ':(exclude)reports/final/gen/fig_budget.pdf'
+          # The figure embeds the font of the machine that made it (Times New Roman on macOS); Ubuntu falls
+          # back to DejaVu Serif, so only the font bytes can differ. Reported, not fatal.
+          if ! git diff --quiet -- reports/final/gen/fig_budget.pdf; then
+            echo "::warning file=reports/final/gen/fig_budget.pdf::figure differs (font only: Times New Roman is not installed on the runner)"
+          fi
+
+      - name: Cache Tectonic bundle
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/Tectonic
+          key: tectonic-${{ env.TECTONIC_VERSION }}-${{ hashFiles('reports/final/paper.tex', 'reports/final/refs.bib') }}
+          restore-keys: tectonic-${{ env.TECTONIC_VERSION }}-
+
+      - name: Install Tectonic (pinned release binary, checksum-verified)
+        run: |
+          curl -sfL -o tectonic.tgz "https://github.com/tectonic-typesetting/tectonic/releases/download/tectonic%40${TECTONIC_VERSION}/tectonic-${TECTONIC_VERSION}-x86_64-unknown-linux-musl.tar.gz"
+          echo "${TECTONIC_SHA256}  tectonic.tgz" | sha256sum -c -
+          sudo tar -xzf tectonic.tgz -C /usr/local/bin tectonic && rm tectonic.tgz
+          tectonic --version
+
+      - name: Build the paper
+        run: cd reports/final && tectonic -X compile paper.tex
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: paper
+          path: |
+            reports/final/paper.pdf
+            reports/final/gen/
