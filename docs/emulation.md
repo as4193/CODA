@@ -113,7 +113,8 @@ Read:
 | `qemu-cortex-m33` (TFLM + CMSIS-NN) | 187,552 B | 237,788 B | arena 15,220 B | 1,518,800-1,518,850 (same for every window, model and variant) |
 | `qemu-esp32s3` (TFLM + ESP-NN) | 402,187 B (incl. ESP-IDF) | 231,512 B | arena 16,428 B | 10,047,550-10,050,425 (varies slightly with the data) |
 | `qemu-esp32s3-espdl` (ESP-DL) | 1,273,471 B (incl. ESP-IDF; ESP-DL links every operator) | 38,496 B + 131,072 B upload buffer on the heap | heap 45,876-51,088 B | 361,500-371,925 (medians 362,025-365,200) |
-| Pico 2 build, for comparison | 206,432 B | 226,472 B | (to be measured on the board) | (to be measured on the board, in real cycles) |
+| Pico 2 build, for comparison | 206,432 B | 226,472 B | (not run) | (not run) |
+| Pico 2 W build (flashed) | 247,104 B (size of `firmware.bin`, env `pico2w_debug`) | - | see the real-board section | see the real-board section |
 
 - Flash and static RAM come from the build (`size` for the Cortex-M33 ELF: text+data and data+bss;
   PlatformIO's report for the others). Static RAM includes the reserved 64 KB arena, the 128 KB

@@ -377,7 +377,7 @@ def flash_sizes() -> dict:
     text = (ROOT / "docs" / "emulation.md").read_text()
     out = {}
     for key, pat in (("qemu-cortex-m33", r"`qemu-cortex-m33` \(TFLM"), ("qemu-esp32s3", r"`qemu-esp32s3` \(TFLM"),
-                     ("qemu-esp32s3-espdl", r"`qemu-esp32s3-espdl` \(ESP-DL\)"), ("pico2", r"Pico 2 build")):
+                     ("qemu-esp32s3-espdl", r"`qemu-esp32s3-espdl` \(ESP-DL\)"), ("pico2", r"Pico 2 W build \(flashed\)")):
         m = re.search(r"^\| " + pat + r"[^|]*\| ([\d,]+) B", text, re.M)
         if not m:
             raise SystemExit(f"flash size of {key} not found in docs/emulation.md")
@@ -705,6 +705,7 @@ def build(t: dict):
     sp = sp[sp.folder == "scores_blocks"]
     k_max = int((sp.n_cal // 65).max())                     # 128-step blocks, 64-step windows: 65 windows each
     N.f("BlockDeltaMin", 100 / (k_max + 1), 1)               # smallest delta with a finite block correction
+    N.f("BlockDeltaPct", 100 / (k_max + 1), 0)
 
     # ---- stronger 4-bit models (block split): the host threshold still comes from the original FP32 model
     w4 = t["w4"]
@@ -880,8 +881,8 @@ def build(t: dict):
                         + f" & ${max(x[0] for x in cc):+.1f}$ ({max(x[1] for x in cc):.0f})" + r"\\")
     assert all_neg                                            # "below zero in every configuration and back end"
     write("tab_ablate.tex", table(
-        rf"Other detectors and settings, SMD, block split, $\alpha={ALPHA}$, $m={M_MAIN}$ in-domain probes. "
-        r"B1: mean excess in pp. CODA: largest mean excess over the three back ends "
+        rf"Other detectors, SMD, block split, $\alpha={ALPHA}$, $m={M_MAIN}$ in-domain probes. "
+        r"B1: mean excess in pp. CODA: largest mean excess over the back ends shown "
         r"(largest share of draws above $\delta$, \%).",
         "tab:ablate", "@{}lrrrrr@{}",
         [r" & & \multicolumn{3}{c}{B1} & CODA\\ \cmidrule(lr){3-5}",
@@ -975,6 +976,7 @@ def build(t: dict):
         hw_rows.append(f"Pico~2~W (real), CMSIS-NN & {same}/{tot} & {flash['pico2'] / 1024:.0f} & "
                        f"{arena_p:.1f} & -- & {ms:.1f}\\\\")
         N.i("PicoSame", same), N.i("PicoTotal", tot)
+        assert same == tot                                    # "all ... probe scores equal those of the host"
         N.f("PicoMs", ms), N.f("PicoArena", arena_p), N.f("PicoFlash", flash["pico2"] / 1024, 0)
         N.f("PicoMhz", pico[0]["cpu_hz"] / 1e6, 0)
         N.f("PicoProbeSeconds", float(np.median([j["seconds"] for j in pico])), 0)   # one probe set over serial

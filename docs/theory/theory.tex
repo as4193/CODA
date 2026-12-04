@@ -95,9 +95,9 @@ The main metric is the \emph{excess} false-alarm rate $\FAR_d-\FAR_{\mathrm{host
 \begin{theorem}[Device matches host]\label{thm:rel}
 Let $\tau$ be any threshold that is independent of the probes and the test window (for example a conformal quantile of calibration data from a \emph{different, drifted} distribution). Let the test window have arbitrary law $P_{\mathrm{test}}$, and let $Z_1,\dots,Z_m$ be i.i.d.\ from $P_{\mathrm{probe}}$, independent of $(\tau,X)$. Assume shift dominance:
 \begin{equation}\label{eq:dom}
-P_{\mathrm{test}}(\Delta(X)>c)\le P_{\mathrm{probe}}(\Delta(Z)>c)\quad\forall c,
+P_{\mathrm{test}}(\Delta(X)>c,\ s(X)\le\tau)\le P_{\mathrm{probe}}(\Delta(Z)>c)\quad\forall c,
 \end{equation}
-which holds with equality if $P_{\mathrm{probe}}=P_{\mathrm{test}}$. Write $\FAR_{\bullet}(t)=P_{\mathrm{test}}(\cdot>t)$ conditional on the thresholds. Then, for every realization,
+which holds if $P_{\mathrm{probe}}=P_{\mathrm{test}}$. Write $\FAR_{\bullet}(t)=P_{\mathrm{test}}(\cdot>t)$ conditional on the thresholds. Then, for every realization,
 \begin{multline*}\FAR_d(\tau+\hat q)-\FAR_{\mathrm{host}}(\tau)\le\pi(\hat q)\\:=P_{\mathrm{test}}\bigl(\Delta(X)>\hat q,\ s(X)\le\tau\bigr),\end{multline*}
 and $\E[\pi(\hat q)]\le\delta$. Moreover, if $\hat q=D_{(k)}$ with
 \[k=k_{\mathrm{PAC}}(m,\delta,\gamma):=\min\{k:\Prob(\mathrm{Bin}(m,1-\delta)\ge k)\le\gamma\},\]
