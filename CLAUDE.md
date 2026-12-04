@@ -80,6 +80,9 @@ See docs/literature_notes.md for related work, the gap, and the novelty check.
       make_final.py now generates ~165 macros + tables + figure, asserts ~25 claims, and runs from tracked aggregates in reports/final/data/ (fresh-clone reproducible). The review's section 8 has the 5 hardest defense questions with model answers: use them when coaching the student.
   STATUS Dec 4: paper at reports/final/paper.pdf, 8 pages, layout is tight (recompile after any edit; ~8-12 free lines). Remaining \todo: real Pico 2 W run (fills automatically from results/boards/pico2*_*.json), commit hash, AI-disclosure confirmation. Next: final slides for Dec 10, defense coaching + study guide, Pico run, submission zip for Dec 15 (flatten tex like progress1).
 
+  22. Dec 4 FINAL DECK = "startup" design, exactly as built (student's choice after 8 rejected variants): generator reports/final/slides/themes2/startup/make_slides.py -> CODA_startup.pptx, copied to reports/final/slides/CODA_final.pptx. 14 slides, ~15 min, scripts in notes. Rejected variants archived in results/_slide_variants/; the Ink & Oxblood grid version stays in reports/final/slides/deck/. Student's taste: dislikes busy slides and floating text; likes organized cards, clear flows, big numbers.
+  23. Dec 4 proper 4-bit (docs/results_w4better.md, 140 runs): B1 excess naive w4a8 +41.6, MSE clipping +35.3, QAT +2.2 pp (CI [0.9, 3.6]; 41% of runs > delta; AUC unchanged). CODA holds on all; with QAT CODA's recall gap 3.6 pp (meets the 5 pp target). Not yet in paper/slides.
+
 ## Deadlines (professor's announcement, seen Dec 3, 2026)
 - Final presentation: Thu Dec 10, 2026, 4-6 PM. Final report (6-8 page IEEE paper): Tue Dec 15, 2026.
 - Progress reports are skipped: the professor only cares about the final paper and final presentation now.
