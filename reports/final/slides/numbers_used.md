@@ -10,13 +10,13 @@ The text column is the first place the value appears, found automatically: for s
 | 2 | slide + notes | …rm ¦ Problem ¦ 2 / 14 ¦ Read a window / last 64 min of 38 sensors ¦ AI ¦ Score it / score =… | `\nWindowLen` | 64 |
 | 2 | slide + notes | …em ¦ 2 / 14 ¦ Read a window / last 64 min of 38 sensors ¦ AI ¦ Score it / score = how badly… | `\nChannels` | 38 |
 | 2 | notes | …only, so it needs no labels, and it is tiny (30 KB as an 8-bit model). Q: Why 5%? A common s… | `\nModelKb` | 30 |
-| 3 | slide + notes | …0 kg ¦ alarm line ¦ 97 kg ¦ 102 kg ¦ ALARM ¦ 100% / of normal windows ring with the copied τ.… | `\nHeroFarCopied` | 100 |
-| 3 | slide + notes | …Target: 5%. ¦ The usual check, AUC, moves ≤ 0.017. It can't see this. | `\nAUC` | 0.017 |
+| 3 | slide + notes | …0 kg ¦ alarm line ¦ 97 kg ¦ 102 kg ¦ ALARM ¦ 100% / of this machine's normal windows ring wit… | `\nHeroFarCopied` | 100 |
+| 3 | slide + notes | …Target: 5%. ¦ The usual check, AUC, moves ≤ 0.017 on average. It can't see this. | `\nAUC` | 0.017 |
 | 3 | notes | …arm on this machine, instead of 5%. Over all 28 machines the average is 46.4%. CLICK 5: And… | `\nMachines` | 28 |
 | 3 | notes | …d of 5%. Over all 28 machines the average is 46.4%. CLICK 5: And the usual accuracy check does… | `\nBfourbitFar` | 46.4 |
-| 3 | notes | …stays: AUC changes by at most 0.017. Even in 43 runs where AUC changed by less than 0.01, fa… | `\nAucSmallRuns` | 43 |
-| 3 | notes | …en in 43 runs where AUC changed by less than 0.01, false alarms rose by 51 points. Q: Is this… | `\nAucSmall` | 0.01 |
-| 3 | notes | …nged by less than 0.01, false alarms rose by 51 points. Q: Is this machine special? Yes, it… | `\nAucSmallExcess` | 51 |
+| 3 | notes | …e, AUC changes by at most 0.017. Even in the 43 4-bit runs where AUC changed by less than 0.… | `\nAucSmallRuns` | 43 |
+| 3 | notes | …43 4-bit runs where AUC changed by less than 0.01, false alarms rose by 51 points on average.… | `\nAucSmall` | 0.01 |
+| 3 | notes | …nged by less than 0.01, false alarms rose by 51 points on average. Q: Is this machine specia… | `\nAucSmallExcess` | 51 |
 | 4 | chart | bar / label in the chart | `\nBint` | 0.1 |
 | 4 | chart | bar / label in the chart | `\nQatB` | 2.2 |
 | 4 | chart | bar / label in the chart | `\nBsmap` | 2.8 |
@@ -33,6 +33,8 @@ The text column is the first place the value appears, found automatically: for s
 | 4 | notes | …ar) The extra false alarms fall from 41.6 to 2.2 points. But 15 of 28 machines are still over… | `\nQatB` | 2.2 |
 | 4 | notes | …oarser or different: Espressif's tool (+3.3, 41% of runs above the allowance), recurrent mod… | `\nBespdlViol` | 41 |
 | 4 | notes | …uns above the allowance), recurrent models (+1.2 to +10.2), satellite data, and 4-bit. AUC sh… | `\nGruInt` | 1.2 |
+| 4 | notes | …a the average comes from a minority of runs (7 to 35% of runs are above the allowance; the… | `\nBsmapViolMin` | 7 |
+| 4 | notes | …average comes from a minority of runs (7 to 35% of runs are above the allowance; the typica… | `\nBsmapViolMax` | 35 |
 | 4 | notes | …Smarter rounding ranges (clipping) still add 35.3 points. Training for rounding (quantization-… | `\nMseB` | 35.3 |
 | 4 | notes | …ntization-aware fine-tuning) cuts the excess 19 times, to 2.2 points (95% interval 1.0 to 3.… | `\nQatFactor` | 19 |
 | 4 | notes | …excess 19 times, to 2.2 points (95% interval 1.0 to 3.6), but 41% of runs and 15 of 28 machines stay… | `\nQatBCI` | [1.0, 3.6] |
@@ -57,31 +59,36 @@ The text column is the first place the value appears, found automatically: for s
 | 7 | notes | …at is called MeanShift. It fails at 4 bits (+5.6 points), because the shift is different for… | `\nMeanShiftFour` | +5.6 |
 | 8 | notes | …le chip (PAC rank) exists and needs at least 230 probes. Q: Why not always use CODA-J? Under… | `\nMinMPac` | 230 |
 | 8 | notes | …t always use CODA-J? Under drift it failed: +1.5 points on 8-bit, 17 of 28 machines above the… | `\nDriftJInt` | +1.5 |
-| 8 | notes | …Under drift it failed: +1.5 points on 8-bit, 17 of 28 machines above the allowance. And CODA… | `\nMachJIntDrift` | 17 |
-| 8 | notes | …drift it failed: +1.5 points on 8-bit, 17 of 28 machines above the allowance. And CODA-conv'… | `\nMachines` | 28 |
-| 8 | notes | …nd CODA-conv's assumption fails at 4 bits in 51% of runs (+0.2 points). | `\nKendallFourShare` | 51 |
-| 8 | notes | …assumption fails at 4 bits in 51% of runs (+0.2 points). | `\nConvFour` | +0.2 |
-| 9 | slide + notes | …false alarms at 4-bit. ¦ Under drift too: ≤ 4.4% over the limit | `\nDriftVarFourViol` | 4.4 |
-| 9 | notes | …detail? With VAR(1) probes 4.4% (4-bit) and 3.6% (ESP-DL) of probe picks go over the limit;… | `\nDriftVarEspViol` | 3.6 |
+| 8 | notes | …Under drift it failed: +1.5 points on 8-bit, 17 of 28 machines above the allowance. And at 4… | `\nMachJIntDrift` | 17 |
+| 8 | notes | …drift it failed: +1.5 points on 8-bit, 17 of 28 machines above the allowance. And at 4 bits… | `\nMachines` | 28 |
+| 8 | notes | …at 4 bits the error grows with the score in 51% of runs, against CODA-conv's assumption; it… | `\nKendallFourShare` | 51 |
+| 8 | notes | …ns, against CODA-conv's assumption; it ends +0.2 points above its own 5% level, still inside… | `\nConvFour` | +0.2 |
+| 9 | slide + notes | …a false alarms at 4-bit. Servers. ¦ Drift: ≤ 4.4% of picks over the limit | `\nDriftVarFourViol` | 4.4 |
+| 9 | notes | …detail? With VAR(1) probes 4.4% (4-bit) and 3.6% (ESP-DL) of probe picks go over the limit,… | `\nDriftVarEspViol` | 3.6 |
 | 9 | notes | …from other papers. CODA with VAR(1) probes: −3.0, like real windows (−2.9). Realignment with… | `\nVarFour` | −3.0 |
 | 9 | notes | …−2.9). Realignment with crude fake windows: +19.2, far outside. CLICK 5 (pill): And the fake p… | `\nAffineAr` | +19.2 |
 | 9 | notes | …as probes? No. They fail for everyone (CODA +11.5 points at 4-bit), because the error depends… | `\nOtherFourbit` | +11.5 |
-| 9 | notes | …the input. Q: How many recipes did you try? 22. 16 kept CODA within the allowance in all 18… | `\nGenerators` | 22 |
-| 9 | notes | …input. Q: How many recipes did you try? 22. 16 kept CODA within the allowance in all 18 set… | `\nGeneratorsValid` | 16 |
-| 9 | notes | …22. 16 kept CODA within the allowance in all 18 settings. Pure random noise fails (+19.7 poi… | `\nGeneratorSettings` | 18 |
-| 9 | notes | …n all 18 settings. Pure random noise fails (+19.7 points). Q: Is this privacy? No formal priva… | `\nUnifFourbit` | +19.7 |
+| 9 | notes | …nput. Q: How many probe sources did you try? 22, real and fake. 16 kept CODA's average exces… | `\nGenerators` | 22 |
+| 9 | notes | …robe sources did you try? 22, real and fake. 16 kept CODA's average excess within the allowa… | `\nGeneratorsValid` | 16 |
+| 9 | notes | …s average excess within the allowance in all 18 settings. Pure random noise fails (+19.7 poi… | `\nGeneratorSettings` | 18 |
+| 9 | notes | …n all 18 settings. Pure random noise fails (+19.7 points). Q: Must real probes come from the c… | `\nUnifFourbit` | +19.7 |
+| 9 | notes | …ut twice as many probe picks over the limit (5.1% against 2.2% at 4-bit). Q: Is this privacy?… | `\nHeldFourViol` | 5.1 |
+| 9 | notes | …any probe picks over the limit (5.1% against 2.2% at 4-bit). Q: Is this privacy? No formal pr… | `\nCalFourViol` | 2.2 |
 | 9 | notes | …e rover data (MSL), yes on average (at most +0.6 points). On the satellite data (SMAP) at 4-b… | `\nMslVarMax` | +0.6 |
 | 9 | notes | …On the satellite data (SMAP) at 4-bit, no: +1.2 points, 12% of probe picks over the limit. T… | `\nSmapVarFour` | +1.2 |
 | 9 | notes | …llite data (SMAP) at 4-bit, no: +1.2 points, 12% of probe picks over the limit. The reason:… | `\nSmapVarFourViol` | 12 |
-| 9 | notes | …se fake channels on/off too, it works again (1.5% of picks over). I found this repair after s… | `\nSmapBinFourViol` | 1.5 |
-| 9 | notes | …o over the limit; the crude recipe is worse (25% and 15%). Q: Can you tell good probes from… | `\nDriftArFour` | 25 |
-| 9 | notes | …he limit; the crude recipe is worse (25% and 15%). Q: Can you tell good probes from bad with… | `\nDriftArEsp` | 15 |
+| 9 | notes | …too, the average excess is below zero again (1.5% of picks over). I found this repair after s… | `\nSmapBinFourViol` | 1.5 |
+| 9 | notes | …f probe picks go over the limit, so at least 95% stay within it. Two sources were weaker: re… | `\nDriftVarOK` | 95 |
+| 9 | notes | …weaker: real windows from the reserve pool (13% and 11%) and the crude recipe (25% and 15%)… | `\nDriftHeldFourViol` | 13 |
+| 9 | notes | …real windows from the reserve pool (13% and 11%) and the crude recipe (25% and 15%). Q: Can… | `\nDriftHeldEspViol` | 11 |
+| 9 | notes | …rve pool (13% and 11%) and the crude recipe (25% and 15%). Q: Can you tell good probes from… | `\nDriftArFour` | 25 |
+| 9 | notes | …(13% and 11%) and the crude recipe (25% and 15%). Q: Can you tell good probes from bad with… | `\nDriftArEsp` | 15 |
 | 10 | slide + notes | APPROACH ¦ A real Pico 2 W: same scores, 11.2 ms ¦ Approach ¦ 10 / 14 ¦ RP2350 ¦ Raspberry… | `\nPicoMs` | 11.2 |
 | 10 | notes | …33 seconds. CLICK 2 (first number): Result: 4500 of 4500 scores are identical to the computer… | `\nPicoSame` | 4500 |
 | 10 | notes | …33 seconds. CLICK 2 (first number): Result: 4500 of 4500 scores are identical to the computer… | `\nPicoTotal` | 4500 |
-| 10 | slide + notes | …er and the emulator ¦ 11.2 ms / per check at 150 MHz ¦ 14.9 KB / working memory · program 202… | `\nPicoMhz` | 150 |
-| 10 | slide + notes | …emulator ¦ 11.2 ms / per check at 150 MHz ¦ 14.9 KB / working memory · program 202 KB | `\nPicoArena` | 14.9 |
-| 10 | slide + notes | …150 MHz ¦ 14.9 KB / working memory · program 202 KB | `\nPicoFlash` | 202 |
+| 10 | slide + notes | …er and the emulator ¦ 11.2 ms / per check at 150 MHz ¦ 14.9 KB / working memory · program 241… | `\nPicoMhz` | 150 |
+| 10 | slide + notes | …emulator ¦ 11.2 ms / per check at 150 MHz ¦ 14.9 KB / working memory · program 241 KB | `\nPicoArena` | 14.9 |
+| 10 | slide + notes | …150 MHz ¦ 14.9 KB / working memory · program 241 KB | `\nPicoFlash` | 241 |
 | 10 | notes | …le, copy the file. Then the laptop sends the 500 probe windows over USB and the board sends b… | `\nHwProbes` | 500 |
 | 10 | slide + notes | …berry Pi Pico 2 W / real board · Arm Cortex-M33 ¦ 4500 / 4500 / scores identical to the comp… | `\nPicoProbeSeconds` | 33 |
 | 10 | notes | …the real board gives the time. It runs about 1.11 clock cycles per emulated instruction. | `\nPicoCyclesPerInstr` | 1.11 |
@@ -92,14 +99,16 @@ The text column is the first place the value appears, found automatically: for s
 | 11 | notes | …starts. For each run, 20 random picks of the 500 probes, so luck does not decide. 7 back ends… | `\nMMain` | 500 |
 | 11 | notes | …(SMD), and NASA data from a satellite (SMAP, 48 streams) and the Curiosity rover (MSL, 18 st… | `\nSmapEntities` | 48 |
 | 11 | notes | …P, 48 streams) and the Curiosity rover (MSL, 18 streams). 4 model types: conv (the main one)… | `\nMslEntities` | 18 |
-| 11 | notes | …tervals? 95% bootstrap over the 28 machines (2000 resamples), in the paper. Q: Why only a 1% a… | `\nBoot` | 2000 |
+| 11 | notes | …tervals? 95% bootstrap over the 28 machines (2000 resamples), in the paper. Q: Why a 1% allowa… | `\nBoot` | 2000 |
+| 11 | notes | …ys below zero, and its 4-bit catches go from 0.60 to 0.64. | `\nDeltaHalfRecFour` | 0.60 |
+| 11 | notes | …zero, and its 4-bit catches go from 0.60 to 0.64. | `\nDeltaFiveRecFour` | 0.64 |
 | 12 | slide | …xtra false alarms vs. the computer. Servers, 140 runs. ¦ ≤ 2.3% / of probe picks go over the… | `\nRuns` | 140 |
 | 12 | slide + notes | …rms vs. the computer. Servers, 140 runs. ¦ ≤ 2.3% / of probe picks go over the limit with COD… | `\nCodaViolMax` | 2.3 |
 | 12 | notes | …ral card): The price. At 4 bits CODA catches 0.61 of anomalies, against 0.68 for full recalibr… | `\nRecallCoda` | 0.61 |
 | 12 | slide + notes | …mit with CODA ¦ THE PRICE AT 4-BIT / 0.61 vs 0.68 / anomalies caught: CODA vs full recalibrati… | `\nRecallBtwo` | 0.68 |
 | 12 | slide + notes | …malies caught: CODA vs full recalibration / −7.2 pts: 5-pt target missed / Trained 4-bit: −3.… | `\nRecall` | 7.2 |
 | 12 | slide + notes | …ught: CODA vs full recalibration / −7.2 pts: 5-pt target missed / Trained 4-bit: −3.6 pts,… | `\nRecallTarget` | 5 |
-| 12 | slide + notes | ….2 pts: 5-pt target missed / Trained 4-bit: −3.6 pts, met | `\nQatRecall` | 3.6 |
+| 12 | slide + notes | ….2 pts: 5-pt target missed / Trained 4-bit: −3.6 pts, borderline | `\nQatRecall` | 3.6 |
 | 12 | notes | …the computer. Copying tau fails at 4 bits, +41.6 points (the cut bar), and with ESP-DL, +3.3.… | `\nBfourbit` | 41.6 |
 | 12 | notes | …41.6 points (the cut bar), and with ESP-DL, +3.3. CODA is below zero on every back end: −0.3,… | `\nBespdl` | 3.3 |
 | 12 | notes | …+3.3. CODA is below zero on every back end: −0.3, −2.9 and −1.4 points. CLICK 2 (big number):… | `\nCodaInt` | −0.3 |
@@ -107,21 +116,21 @@ The text column is the first place the value appears, found automatically: for s
 | 12 | notes | …elow zero on every back end: −0.3, −2.9 and −1.4 points. CLICK 2 (big number): CODA goes over… | `\nCodaEsp` | −1.4 |
 | 12 | notes | …s. Even B2, full recalibration, goes over in 11 to 29% of runs on 4-bit and ESP-DL, because… | `\nBtwoViolMin` | 11 |
 | 12 | notes | …n B2, full recalibration, goes over in 11 to 29% of runs on 4-bit and ESP-DL, because test d… | `\nBtwoViolMax` | 29 |
-| 12 | notes | …points: target met. At 8-bit it is met too (0.9 points). IF ASKED (CODA-J): the variant CODA… | `\nRecallInt` | 0.9 |
+| 12 | notes | …l it borderline. At 8-bit the target is met (0.9 points). IF ASKED (CODA-J): the variant CODA… | `\nRecallInt` | 0.9 |
 | 12 | notes | …rice? Simple 4-bit: 7.2 points, 95% interval 5.0 to 9.6. Trained 4-bit: 3.6 points, interval 2.1 to… | `\nRecallCI` | [5.0, 9.6] |
-| 12 | notes | …to 9.6. Trained 4-bit: 3.6 points, interval 2.1 to 5.6, so met on average, not for sure. Q: Same at… | `\nQatRecallCI` | [2.1, 5.6] |
-| 12 | notes | …re. Q: Same at alpha = 1%? Yes. Copying adds 27.1 points at 4 bits; CODA stays between 0.9 and… | `\nLowBfour` | 27.1 |
-| 12 | notes | …points: target met. At 8-bit it is met too (0.9 points). IF ASKED (CODA-J): the variant CODA… | `\nLowCodaFarMin` | 0.9 |
+| 12 | notes | …to 9.6. Trained 4-bit: 3.6 points, interval 2.1 to 5.6: within the target on average, but the inter… | `\nQatRecallCI` | [2.1, 5.6] |
+| 12 | notes | …ne. Q: Same at alpha = 1%? Yes. Copying adds 27.1 points at 4 bits; CODA stays between 0.9 and… | `\nLowBfour` | 27.1 |
+| 12 | notes | …l it borderline. At 8-bit the target is met (0.9 points). IF ASKED (CODA-J): the variant CODA… | `\nLowCodaFarMin` | 0.9 |
 | 12 | notes | …points at 4 bits; CODA stays between 0.9 and 1.6% against a bound of 2%. Q (hard): If I have… | `\nLowCodaFarMax` | 1.6 |
 | 12 | notes | …back end: −0.3, −2.9 and −1.4 points. CLICK 2 (big number): CODA goes over the limit in at… | `\nBoundLowPct` | 2 |
 | 12 | notes | [EVALUATION · slide 12 · 1:10] (Before clicking) The main result, on serve… | `\nConfigs` | 10 |
-| 12 | notes | …points: target met. At 8-bit it is met too (0.9 points). IF ASKED (CODA-J): the variant CODA… | `\nNasaCodaMax` | −0.9 |
+| 12 | notes | …l it borderline. At 8-bit the target is met (0.9 points). IF ASKED (CODA-J): the variant CODA… | `\nNasaCodaMax` | −0.9 |
 | 13 | slide + notes | …larms vs. the computer. Real time order. ¦ ≥ 98.5% / of probe picks stay within the limit ¦ HO… | `\nDriftOK` | 98.5 |
-| 13 | notes | …st as big as the real errors. I measured it: 11 to 14% of test windows have a bigger error t… | `\nDomDriftFullMin` | 11 |
-| 13 | slide + notes | …t ¦ HONEST POINT / Observed, not proven / 11–14% of windows break the proof's assumption (bu… | `\nDomDriftFullMax` | 14 |
+| 13 | notes | …ccepts, which is what the proof needs, it is 1.3 to 2.3%, still above the 1% budget. So under… | `\nDomDriftPiMin` | 1.3 |
+| 13 | slide + notes | …¦ HONEST POINT / Observed, not proven / 1.3–2.3% of windows break the proof's assumption (bu… | `\nDomDriftPiMax` | 2.3 |
 | 13 | notes | …ift the chip still rings too often in total, 23 to 36%, because the computer does too. So I… | `\nFloorCodaFarMin` | 23 |
 | 13 | slide + notes | …n (budget: 1%). ¦ WITH AN ADAPTING LINE / 23–36% → 2.3–3.5% / false alarms under drift. Pric… | `\nFloorCodaFarMax` | 36 |
-| 13 | slide + notes | …get: 1%). ¦ WITH AN ADAPTING LINE / 23–36% → 2.3–3.5% / false alarms under drift. Price: catc… | `\nFloorFarMin` | 2.3 |
+| 13 | slide + notes | …¦ HONEST POINT / Observed, not proven / 1.3–2.3% of windows break the proof's assumption (bu… | `\nFloorFarMin` | 2.3 |
 | 13 | slide + notes | …1%). ¦ WITH AN ADAPTING LINE / 23–36% → 2.3–3.5% / false alarms under drift. Price: catches… | `\nFloorFarMax` | 3.5 |
 | 13 | slide + notes | …e alarms under drift. Price: catches fall to 31–39%. | `\nFloorRecMin` | 31 |
 | 13 | slide + notes | …larms under drift. Price: catches fall to 31–39%. | `\nFloorRecMax` | 39 |
@@ -129,9 +138,11 @@ The text column is the first place the value appears, found automatically: for s
 | 13 | notes | …test 'chip close to computer'. Copying adds 40.7 points at 4 bits (the cut bar); CODA is belo… | `\nDriftBfour` | 40.7 |
 | 13 | notes | …ut bar); CODA is below the line everywhere (−13.7 at 4 bits). CLICK 2 (big number): CODA stays… | `\nDriftCodaFour` | −13.7 |
 | 13 | notes | …. IF ASKED (CODA-J): it does not hold here: +1.5 points on 8-bit, because it assumes probes a… | `\nDriftJInt` | +1.5 |
-| 13 | notes | …ly 31 to 39% of the anomaly windows, against 71% on the computer. It is a different trade-of… | `\nOnlineHostRec` | 71 |
-| 13 | notes | …ven among windows the computer accepts it is 1.3–2.3%, above 1%. The theorem says what is eno… | `\nDomDriftPiMin` | 1.3 |
-| 13 | slide + notes | …get: 1%). ¦ WITH AN ADAPTING LINE / 23–36% → 2.3–3.5% / false alarms under drift. Price: catc… | `\nDomDriftPiMax` | 2.3 |
+| 13 | notes | …st as big as the real errors. I measured it: 11 to 14% of test windows have a bigger error t… | `\nDomDriftFullMin` | 11 |
+| 13 | notes | …big as the real errors. I measured it: 11 to 14% of test windows have a bigger error than q.… | `\nDomDriftFullMax` | 14 |
+| 13 | notes | …ly 31 to 39% of the anomaly windows, against 54 to 70% for CODA alone. It is a different tra… | `\nFloorCodaRecMin` | 54 |
+| 13 | notes | …to 39% of the anomaly windows, against 54 to 70% for CODA alone. It is a different trade-off… | `\nFloorCodaRecMax` | 70 |
+| 13 | notes | …cuts false alarms, but the catches fall from 71% to 35–41% of anomaly windows, because the l… | `\nOnlineHostRec` | 71 |
 | 13 | notes | …lse alarms, but the catches fall from 71% to 35–41% of anomaly windows, because the line ris… | `\nOnlineSqRecMin` | 35 |
 | 13 | notes | …alarms, but the catches fall from 71% to 35–41% of anomaly windows, because the line rises… | `\nOnlineSqRecMax` | 41 |
 | 13 | notes | …es above the computer's rate plus 1 point in 9–13% of runs. With CODA under it as a floor,… | `\nFloorTrackOverMin` | 9 |
@@ -144,15 +155,16 @@ The text column is the first place the value appears, found automatically: for s
 | 14 | slide + notes | …n ¦ 14 / 14 ¦ YES ¦ False alarms ≤ 6% / CODA 1.9–4.5% on every back end, on average ¦ PARTLY… | `\nCodaFarMin` | 1.9 |
 | 14 | slide + notes | …14 / 14 ¦ YES ¦ False alarms ≤ 6% / CODA 1.9–4.5% on every back end, on average ¦ PARTLY ¦ Co… | `\nCodaFarMax` | 4.5 |
 | 14 | slide + notes | …L, LSTM, satellite. Standard 8-bit is fine (+0.1). ¦ PARTLY ¦ Catches within 5 points / 8-bit… | `\nBint` | 0.1 |
-| 14 | slide + notes | …it is fine (+0.1). ¦ PARTLY ¦ Catches within 5 points / 8-bit: met. 4-bit: missed (7.2), me… | `\nRecallTarget` | 5 |
-| 14 | slide + notes | …within 5 points / 8-bit: met. 4-bit: missed (7.2), met when trained (3.6). ¦ NEXT / A test fo… | `\nRecall` | 7.2 |
-| 14 | slide + notes | …met. 4-bit: missed (7.2), met when trained (3.6). ¦ NEXT / A test for the drift assumption /… | `\nQatRecall` | 3.6 |
+| 14 | slide + notes | …it is fine (+0.1). ¦ PARTLY ¦ Catches within 5 points / 8-bit: met. 4-bit: missed (7.2); tr… | `\nRecallTarget` | 5 |
+| 14 | slide + notes | …within 5 points / 8-bit: met. 4-bit: missed (7.2); trained: borderline (3.6). ¦ NEXT / A test… | `\nRecall` | 7.2 |
+| 14 | slide + notes | …t. 4-bit: missed (7.2); trained: borderline (3.6). ¦ NEXT / A test for the drift assumption /… | `\nQatRecall` | 3.6 |
 | 14 | slide + notes | …Conclusion ¦ 14 / 14 ¦ YES ¦ False alarms ≤ 6% / CODA 1.9–4.5% on every back end, on avera… | `\nBoundPct` | 6 |
 | 14 | notes | …points of full recalibration: met at 8-bit (0.9 points), borderline on ESP-DL (4.1, interval… | `\nRecallInt` | 0.9 |
 | 14 | notes | …at 8-bit (0.9 points), borderline on ESP-DL (4.1, interval 2.7 to 5.7), missed at simple 4-bi… | `\nRecallEsp` | 4.1 |
-| 14 | notes | …points), borderline on ESP-DL (4.1, interval 2.7 to 5.7), missed at simple 4-bit (7.2), met with the… | `\nRecallEspCI` | [2.7, 5.7] |
+| 14 | notes | …points), borderline on ESP-DL (4.1, interval 2.7 to 5.7), missed at simple 4-bit (7.2), borderline a… | `\nRecallEspCI` | [2.7, 5.7] |
+| 14 | notes | …with the trained 4-bit model (3.6, interval 2.1 to 5.6). CODA-J meets it when real windows exist. C… | `\nQatRecallCI` | [2.1, 5.6] |
 | 14 | notes | …d the alarm rings only when it should. CLICK 2 (PARTLY, copying): Copying the line does bre… | `\nNasaBlocksMin` | 2 |
-| 14 | slide + notes | …RTLY ¦ Catches within 5 points / 8-bit: met. 4-bit: missed (7.2), met when trained (3.6). ¦… | `\nNasaBlocksMax` | 4 |
+| 14 | slide + notes | …RTLY ¦ Catches within 5 points / 8-bit: met. 4-bit: missed (7.2); trained: borderline (3.6)… | `\nNasaBlocksMax` | 4 |
 
 ## Values read from the generated tables (no macro)
 

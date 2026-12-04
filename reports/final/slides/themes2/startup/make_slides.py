@@ -962,10 +962,10 @@ def build(static=False, out=None):
     alarm = pill(s.shapes, R - 1.15, 1.95, 1.15, 0.4, "ALARM", CORAL, size=15, font=F_HEAVY, spacing=1.5)
     assert N.raw["HeroMachine"] == EXAMPLE and abs(ex["b1_far"] * 100 - N.f("HeroFarCopied")) < 0.5
     far3 = N.s("HeroFarCopied") + "%"                   # = Fig. 1(a) of the paper
-    big = hero(s.shapes, rx, 4.3, R - rx, far3, f"of normal windows ring with the copied τ. "
-                                                             f"Target: {A}.", color=CORAL, big_size=60)
+    big = hero(s.shapes, rx, 4.3, R - rx, far3, f"of this machine's normal windows ring with the "
+                                                             f"copied τ. Target: {A}.", color=CORAL, big_size=60)
     auc = text(s.shapes, rx, 6.05, R - rx, 0.6, [[("The usual check, AUC, moves ≤ ", {}), (N.s("AUC"), {}),
-                                                  (". It can't see this.", {})]], size=14, font=F_MED, color=SLATE)
+                                                  (" on average. It can't see this.", {})]], size=14, font=F_MED, color=SLATE)
     anim(s, [ch, [gz.group, al, r97], [("out", r97), r102, alarm], [big], [auc]])
     notes(s, "[PROBLEM · slide 3 · 0:50]\n"
              "(Before clicking) Here is what goes wrong.\n"
@@ -983,13 +983,13 @@ def build(static=False, out=None):
              f"this machine, instead of {A}. Over all {N.s('Machines')} machines the average is "
              f"{N.s('BfourbitFar')}%.\n"
              "CLICK 5: And the usual accuracy check does not see it. AUC measures whether anomalies score higher "
-             "than normal windows: the order. Rounding moves all scores together, so the order stays: AUC changes "
-             f"by at most {N.s('AUC')}. Even in {N.s('AucSmallRuns')} runs where AUC changed by less than "
-             f"{N.s('AucSmall')}, false alarms rose by {N.s('AucSmallExcess')} points.\n"
+             "than normal windows: the order. Rounding moves all scores together, so the order mostly stays: on average, "
+             f"AUC changes by at most {N.s('AUC')}. Even in the {N.s('AucSmallRuns')} 4-bit runs where AUC changed "
+             f"by less than {N.s('AucSmall')}, false alarms rose by {N.s('AucSmallExcess')} points on average.\n"
              "Q: Is this machine special? Yes, it is an extreme case, chosen because it is easy to see; the paper's "
              "first figure shows the same machine. The next slide shows averages over all machines.\n"
              "Q: Why does rounding move scores up? The rebuild is less exact, so the rebuild error, the score, grows "
-             "a little for every window.")
+             "a little for most windows.")
 
     # =========================================================== 4  PROBLEM: when it breaks + today's fixes
     s = frame(prs, "Problem", "Fine at standard 8-bit. Broken elsewhere.", 4)
@@ -1034,7 +1034,9 @@ def build(static=False, out=None):
              "For that case there is none, and the paper says so. It appears when the rounding is coarser or "
              f"different: Espressif's tool (+{N.s('Bespdl')}, {N.s('BespdlViol')}% of runs above the allowance), "
              f"recurrent models (+{N.s('GruInt')} to +{N.s('LstmInt')}), satellite data, and 4-bit. AUC shows none "
-             "of them.\n"
+             "of them. One caveat: on the satellite data the average comes from a minority of runs "
+             f"({N.s('BsmapViolMin')} to {N.s('BsmapViolMax')}% of runs are above the allowance; the typical run "
+             "is not affected).\n"
              "Q (hard): Is naive 4-bit a strawman? No. Simple 4-bit is what a developer tries first, and I also "
              "tested two stronger 4-bit models. Smarter rounding ranges (clipping) still add "
              f"{N.s('MseB')} points. Training for rounding (quantization-aware fine-tuning) cuts the excess "
@@ -1042,7 +1044,7 @@ def build(static=False, out=None):
              f"{N.s('QatBViol')}% of runs and {N.s('QatBMach')} of {N.s('Machines')} machines stay above the "
              f"allowance, and AUC cannot see it ({N.s('QatAuc')} against {N.s('QatAucHost')} on the computer). CODA "
              f"holds on both models (at most {N.s('WfourCodaViolMax')}% of probe picks over the limit), and with the "
-             f"trained model it loses only {N.s('QatRecall')} points of catches (slide 12). One honest limit: I "
+             f"trained model it loses {N.s('QatRecall')} points of catches on average (slide 12). One honest limit: I "
              "fixed the training recipe in advance; in a small test on one machine, longer training removed the "
              "shift, so the size of the 4-bit problem depends on the recipe.")
 
@@ -1197,7 +1199,7 @@ def build(static=False, out=None):
         groups8.append(g)
     best = card(s, L, 5.05, R - L, 1.15, fill=INDIGO_TINT)
     best_t = text(s.shapes, L + 0.4, 5.05, R - L - 0.8, 1.15,
-                  [[("Best possible ", {"font": F_DEMI, "color": INDIGO}),
+                  [[("Best possible, up to the budget split, ", {"font": F_DEMI, "color": INDIGO}),
                     ("when score and error are known only separately (Makarov, 1982).", {})]], size=18,
                   font=F_MED, color=INK, anchor=MSO_ANCHOR.MIDDLE)
     anim(s, groups8 + [[best, best_t]])
@@ -1216,9 +1218,9 @@ def build(static=False, out=None):
              "between the two ways. To do better you need more information, and I built two variants that use "
              "more: CODA-J and CODA-conv.\n"
              "IF ASKED (variants): CODA-J uses real normal windows scored on both models, so it knows each "
-             "window's two scores as a pair; it catches as many anomalies as full recalibration, but fails when "
-             "data drift. CODA-conv assumes the error does not grow with the score; it spends no delta, but the "
-             "chip cannot check that assumption.\n"
+             "window's two scores as a pair; it catches as many anomalies as full recalibration, but can fail "
+             "when data drift. CODA-conv assumes the error does not grow with the score; it spends no delta, but "
+             "that assumption cannot be checked without real data.\n"
              "Two honest points: the promise needs probes that look like the real windows (the technical word is "
              "exchangeable), and it holds on average over random picks of probes. For drifting data there is a "
              "second promise, chip close to computer, which I check on slide 13.\n"
@@ -1228,8 +1230,9 @@ def build(static=False, out=None):
              "Q: What does 'on average' mean for one chip? One random pick of probes can be above. A stricter "
              f"version for a single chip (PAC rank) exists and needs at least {N.s('MinMPac')} probes.\n"
              f"Q: Why not always use CODA-J? Under drift it failed: {N.s('DriftJInt')} points on 8-bit, "
-             f"{N.s('MachJIntDrift')} of {N.s('Machines')} machines above the allowance. And CODA-conv's assumption "
-             f"fails at 4 bits in {N.s('KendallFourShare')}% of runs ({N.s('ConvFour')} points).")
+             f"{N.s('MachJIntDrift')} of {N.s('Machines')} machines above the allowance. And at 4 bits the error "
+             f"grows with the score in {N.s('KendallFourShare')}% of runs, against CODA-conv's assumption; it ends "
+             f"{N.s('ConvFour')} points above its own {A} level, still inside the allowance on average.")
 
     # =========================================================== 9  APPROACH: probes without raw data
     s = frame(prs, "Approach", "No raw data? Fake probes work too.", 9)
@@ -1254,9 +1257,9 @@ def build(static=False, out=None):
         y += 1.45
     flow[0].insert(0, line9)
     ch = chart_card(s, figdir / "probes.png", 5.1, 1.85, w=R - 5.1,
-                    caption="Rows: where the probes come from. Length: extra false alarms at 4-bit.")
+                    caption="Rows: where the probes come from. Length: extra false alarms at 4-bit. Servers.")
     dv = max(("DriftVarFourViol", "DriftVarEspViol"), key=N.f)
-    drift9 = pill(s.shapes, L, 6.26, 4.1, 0.44, f"Under drift too: ≤ {N.s(dv)}% over the limit",
+    drift9 = pill(s.shapes, L, 6.26, 4.1, 0.44, f"Drift: ≤ {N.s(dv)}% of picks over the limit",
                   INDIGO_TINT, color=INDIGO, size=13)
     anim(s, flow + [ch, [drift9]])
     cal4 = tp[("W4A8", "in-domain")]["CODA"][0]
@@ -1271,29 +1274,34 @@ def build(static=False, out=None):
              "vector autoregression of order 1. CODA then measures the shifts on these fake windows, as before. "
              "CODA needs only realistic errors, not realistic scores. On the scale: to measure a scale's error you "
              "do not need the customer's goods, just test weights of a similar size.\n"
-             "CLICK 4 (chart): Does it work? (Point at the rows) Each row is a source of probes: real windows; "
+             "CLICK 4 (chart): Does it work? On the server data, yes. (Point at the rows) Each row is a source of probes: real windows; "
              "VAR(1) fake windows; and a cruder fake recipe that only matches each sensor's average and spread. "
              "(Point at the bottom axis) The length is the extra false alarms at 4 bits; the light zone left of the "
              "dashed line is safe. Indigo bars are CODA. Gray bars are realignment, the simple stretch-and-slide fix "
              f"from other papers. CODA with VAR(1) probes: {N.s('VarFour')}, like real windows (−{abs(cal4):.1f}). "
              f"Realignment with crude fake windows: {N.s('AffineAr')}, far outside.\n"
-             "CLICK 5 (pill): And the fake probes also hold when the data drift: with VAR(1) probes, CODA goes over "
+             "CLICK 5 (pill): And the fake probes also held when the data drift: with VAR(1) probes, CODA goes over "
              f"the limit in at most {N.s(dv)}% of probe picks.\n"
              f"Q: Can I use windows from another machine as probes? No. They fail for everyone (CODA "
              f"{N.s('OtherFourbit')} points at 4-bit), because the error depends on the input.\n"
-             f"Q: How many recipes did you try? {N.s('Generators')}. {N.s('GeneratorsValid')} kept CODA within the "
-             f"allowance in all {N.s('GeneratorSettings')} settings. Pure random noise fails ({N.s('UnifFourbit')} "
-             "points).\n"
+             f"Q: How many probe sources did you try? {N.s('Generators')}, real and fake. {N.s('GeneratorsValid')} "
+             f"kept CODA's average excess within the allowance in all {N.s('GeneratorSettings')} settings. Pure "
+             f"random noise fails ({N.s('UnifFourbit')} points).\n"
+             "Q: Must real probes come from the calibration windows? Real windows kept apart (a reserve pool) give "
+             f"the same average, but about twice as many probe picks over the limit ({N.s('HeldFourViol')}% "
+             f"against {N.s('CalFourViol')}% at 4-bit).\n"
              "Q: Is this privacy? No formal privacy. It only avoids shipping raw data. And if the data owner has an "
              "exact simulator of the tool, it can simply recalibrate on its own computer.\n"
              "Q: Do synthetic probes work on other datasets? On the rover data (MSL), yes on average (at most "
              f"{N.s('MslVarMax')} points). On the satellite data (SMAP) at 4-bit, no: {N.s('SmapVarFour')} points, "
              f"{N.s('SmapVarFourViol')}% of probe picks over the limit. The reason: most satellite channels are "
              "on/off commands, and plain VAR(1) makes smooth numbers. When I make those fake channels on/off too, "
-             f"it works again ({N.s('SmapBinFourViol')}% of picks over). I found this repair after seeing the "
+             f"the average excess is below zero again ({N.s('SmapBinFourViol')}% of picks over). I found this repair after seeing the "
              "failure and tested it only on the NASA data, so it is weaker evidence.\n"
              f"Q: And under drift, in detail? With VAR(1) probes {N.s('DriftVarFourViol')}% (4-bit) and "
-             f"{N.s('DriftVarEspViol')}% (ESP-DL) of probe picks go over the limit; the crude recipe is worse "
+             f"{N.s('DriftVarEspViol')}% (ESP-DL) of probe picks go over the limit, so at least "
+             f"{N.s('DriftVarOK')}% stay within it. Two sources were weaker: real windows from the reserve pool "
+             f"({N.s('DriftHeldFourViol')}% and {N.s('DriftHeldEspViol')}%) and the crude recipe "
              f"({N.s('DriftArFour')}% and {N.s('DriftArEsp')}%).\n"
              "Q: Can you tell good probes from bad without real data? Not reliably yet. A guarantee for fake probes "
              "is future work; today their validity is measured, not proven.\n"
@@ -1414,12 +1422,13 @@ def build(static=False, out=None):
              f"calibration look alike; this tests the {B} promise. Time order: the real order is kept, so the "
              "machine's behavior changes over time, called drift; this tests the 'chip close to computer' promise. "
              "I compare with copying tau (B1), recalibrating on all the data (B2, the best case), recalibrating on "
-             "the same 500 probes (B2m), and the realignment fixes.\n"
-             "Q: Why the excess, not the rate itself? Public data drift, so even the computer goes above 5%; the "
+             f"the same {N.s('MMain')} probes (B2m), and the realignment fixes.\n"
+             f"Q: Why the excess, not the rate itself? Public data drift, so even the computer goes above {A}; the "
              "excess isolates what the chip adds.\n"
              f"Q: Confidence intervals? 95% bootstrap over the {N.s('Machines')} machines ({N.s('Boot')} "
              "resamples), in the paper.\n"
-             "Q: Why only a 1% allowance? Time. Other values are future work.")
+             f"Q: Why a {D} allowance? It is the user's choice. I also tried 0.5% to 5%: CODA's average excess stays "
+             f"below zero, and its 4-bit catches go from {N.s('DeltaHalfRecFour')} to {N.s('DeltaFiveRecFour')}.")
 
     # =========================================================== 12  EVALUATION: main result
     s = frame(prs, "Evaluation", "CODA stays safe. It catches a bit less.", 12)
@@ -1435,7 +1444,7 @@ def build(static=False, out=None):
                [("anomalies caught: CODA vs full recalibration", {"font": F_MED, "size": 14, "color": INK2})],
                [(f"−{N.s('Recall')} pts: {N.s('RecallTarget')}-pt target missed",
                  {"font": F_DEMI, "size": 15, "color": CORAL})],
-               [(f"Trained 4-bit: −{N.s('QatRecall')} pts, met",
+               [(f"Trained 4-bit: −{N.s('QatRecall')} pts, borderline",
                  {"font": F_DEMI, "size": 15, "color": INDIGO})]], space=5)
     anim(s, [ch, [h1], [pc, pt]])
     t4 = tm["TFLite W4A8"]
@@ -1453,13 +1462,14 @@ def build(static=False, out=None):
              f"CLICK 3 (coral card): The price. At 4 bits CODA catches {N.s('RecallCoda')} of anomalies, against "
              f"{N.s('RecallBtwo')} for full recalibration: {N.s('Recall')} points less. My target was within "
              f"{N.s('RecallTarget')} points, so with simple 4-bit it is missed. (Point at the last line) With the 4-bit "
-             f"model trained for rounding, from slide 4, the gap is {N.s('QatRecall')} points: target met. At 8-bit "
-             f"it is met too ({N.s('RecallInt')} points).\n"
+             f"model trained for rounding, from slide 4, the gap is {N.s('QatRecall')} points on average: inside the "
+             f"target, but its interval reaches above {N.s('RecallTarget')}, so I call it borderline. At 8-bit the "
+             f"target is met ({N.s('RecallInt')} points).\n"
              f"IF ASKED (CODA-J): the variant CODA-J keeps the catches of recalibration ({t4['CODA-J'][2]:.2f} at "
              "4-bit), because it uses paired real windows.\n"
              f"Q: How sure is the price? Simple 4-bit: {N.s('Recall')} points, 95% interval {N.ci('RecallCI')}. "
-             f"Trained 4-bit: {N.s('QatRecall')} points, interval {N.ci('QatRecallCI')}, so met on average, not "
-             "for sure.\n"
+             f"Trained 4-bit: {N.s('QatRecall')} points, interval {N.ci('QatRecallCI')}: within the target on "
+             "average, but the interval crosses it, so borderline.\n"
              f"Q: Same at alpha = 1%? Yes. Copying adds {N.s('LowBfour')} points at 4 bits; CODA stays between "
              f"{N.s('LowCodaFarMin')} and {N.s('LowCodaFarMax')}% against a bound of {N.s('BoundLowPct')}%.\n"
              "Q (hard): If I have real probes, why not just recalibrate on them? You should: the paper recommends "
@@ -1478,8 +1488,8 @@ def build(static=False, out=None):
     ht = text(s.shapes, rx + 0.25, 3.47, R - rx - 0.45, 1.4,
               [[("HONEST POINT", {"font": F_DEMI, "size": 12, "color": CORAL, "spacing": 2.5})],
                [("Observed, not proven", {"font": F_HEAVY, "size": 20, "color": INK})],
-               [(f"{N.s('DomDriftFullMin')}–{N.s('DomDriftFullMax')}% of windows break the proof's assumption "
-                 "(budget: 1%).", {"font": F_MED, "size": 14, "color": INK2})]], space=4)
+               [(f"{N.s('DomDriftPiMin')}–{N.s('DomDriftPiMax')}% of windows break the proof's assumption "
+                 f"(budget: {D}).", {"font": F_MED, "size": 14, "color": INK2})]], space=4)
     fc = card(s, rx - 0.05, 5.05, R - rx + 0.05, 1.65, fill=INDIGO_TINT)
     ft = text(s.shapes, rx + 0.25, 5.22, R - rx - 0.45, 1.45,
               [[("WITH AN ADAPTING LINE", {"font": F_DEMI, "size": 12, "color": INDIGO, "spacing": 2.5})],
@@ -1502,8 +1512,9 @@ def build(static=False, out=None):
              "probes and test windows look alike, and drift breaks that.\n"
              "CLICK 3 (honest card): An honest point. My drift proof assumes the probe errors are at least as big "
              f"as the real errors. I measured it: {N.s('DomDriftFullMin')} to {N.s('DomDriftFullMax')}% of test "
-             "windows have a bigger error than q, far above the 1% budget. So under drift, CODA's safety is "
-             "observed in the experiment, not proven by the theorem.\n"
+             "windows have a bigger error than q. Counting only the windows the computer accepts, which is what "
+             f"the proof needs, it is {N.s('DomDriftPiMin')} to {N.s('DomDriftPiMax')}%, still above the {D} "
+             "budget. So under drift, CODA's safety is observed in the experiment, not proven by the theorem.\n"
              "IF ASKED (why it still holds): moving the line up also removes more of the computer's own alarms than "
              "these windows add.\n"
              "CLICK 4 (indigo card): One more step. Under drift the chip still rings too often in total, "
@@ -1512,7 +1523,8 @@ def build(static=False, out=None):
              "only where CODA rings, so CODA's promise carries over. False alarms fall to "
              f"{N.s('FloorFarMin')}–{N.s('FloorFarMax')}%. The price: the second line rises during long anomalies, "
              f"so the chip flags only {N.s('FloorRecMin')} to {N.s('FloorRecMax')}% of the anomaly windows, against "
-             f"{N.s('OnlineHostRec')}% on the computer. It is a different trade-off, not a free win.\n"
+             f"{N.s('FloorCodaRecMin')} to {N.s('FloorCodaRecMax')}% for CODA alone. It is a different trade-off, "
+             "not a free win.\n"
              "Q (hard): Is your assumption true in your own drift experiment? No. Even among windows the computer "
              f"accepts it is {N.s('DomDriftPiMin')}–{N.s('DomDriftPiMax')}%, above 1%. The theorem says what is "
              "enough; the margin is empirical. A test for the condition is future work.\n"
@@ -1536,7 +1548,7 @@ def build(static=False, out=None):
                ("PARTLY", SLATE, "Copying τ breaks", f"4-bit, ESP-DL, LSTM, satellite. Standard 8-bit is fine "
                                                      f"(+{N.s('Bint')})."),
                ("PARTLY", CORAL, f"Catches within {N.s('RecallTarget')} points", f"8-bit: met. 4-bit: missed "
-               f"({N.s('Recall')}), met when trained ({N.s('QatRecall')}).")]
+               f"({N.s('Recall')}); trained: borderline ({N.s('QatRecall')}).")]
     vrows = []
     for i, (tag, col, a, b) in enumerate(verdict):
         yy = 1.95 + i * 1.2
@@ -1566,8 +1578,9 @@ def build(static=False, out=None):
              f"satellite data, but not for standard 8-bit (+{N.s('Bint')}), which my proposal expected to break.\n"
              f"CLICK 3 (PARTLY, catches): The catch target, within {N.s('RecallTarget')} points of full "
              f"recalibration: met at 8-bit ({N.s('RecallInt')} points), borderline on ESP-DL ({N.s('RecallEsp')}, "
-             f"interval {N.ci('RecallEspCI')}), missed at simple 4-bit ({N.s('Recall')}), met with the trained 4-bit "
-             f"model ({N.s('QatRecall')}). CODA-J meets it when real windows exist.\n"
+             f"interval {N.ci('RecallEspCI')}), missed at simple 4-bit ({N.s('Recall')}), borderline again with the "
+             f"trained 4-bit model ({N.s('QatRecall')}, interval {N.ci('QatRecallCI')}). CODA-J meets it when real "
+             "windows exist.\n"
              "CLICK 4 (Next): Next steps: a test for the drift assumption, a guarantee for fake probes, keeping the "
              "catches when the line adapts under drift, and energy on real boards.\n"
              "CLICK 5 (thank you): The code is public, and an automatic check rebuilds every number. Thank you. I "
