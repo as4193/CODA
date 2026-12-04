@@ -935,7 +935,8 @@ def main():
     ap.add_argument("--from-data", action="store_true", help="use reports/final/data/ even if results/ exists")
     ap.add_argument("--unused", action="store_true", help="list macros that paper.tex does not use")
     a = ap.parse_args()
-    if a.export or (not a.from_data and (RES / "e4_scores_blocks.csv").exists()):
+    from_raw = a.export or (not a.from_data and (RES / "e4_scores_blocks.csv").exists())
+    if from_raw:
         raw = extract()
         if a.export:
             export(raw)
@@ -945,6 +946,8 @@ def main():
         tables = load()
         print(f"inputs: {DATA.relative_to(ROOT)}/")
     N = build(tables)
+    import make_hero                                          # page-1 figure and its macros (gen/hero_numbers.tex)
+    make_hero.run(export=a.export, from_data=not from_raw)
     if a.unused:
         tex = (OUT.parent / "paper.tex").read_text() + "".join(p.read_text() for p in OUT.glob("tab_*.tex"))
         print("unused macros:", [k for k in N.d if not re.search(rf"\\n{k}(?![A-Za-z])", tex)])
