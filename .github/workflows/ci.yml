@@ -68,3 +68,18 @@ jobs:
           path: |
             reports/final/paper.pdf
             reports/final/gen/
+
+  docker:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the image
+        run: docker build -t coda .
+
+      - name: Default target (tests, regenerate from tracked data, byte check, PDF)
+        run: |
+          mkdir out
+          docker run --rm -v "$PWD/out:/out" coda
+          test -s out/paper.pdf
