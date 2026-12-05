@@ -1,6 +1,8 @@
 # Real ESP32-S3 board: plug in, one command
 
-Written Dec 4, 2026, the day before the board arrived. **Nothing here has run on a real board yet.**
+**Update Dec 6, 2026: the run is done (results in `docs/results_esp32s3_real.md`).** The images validated in QEMU did not answer on the real chip (UART0 was not routed to its pins); after adding one `uart_set_pin` call and rebuilding, run with `USE_BUILD=1 firmware/run_esp32s3_real.sh`.
+
+Written Dec 4, 2026, the day before the board arrived.
 Everything was rehearsed against the emulated chip (see "What was tested").
 
 ## 1. Plug in

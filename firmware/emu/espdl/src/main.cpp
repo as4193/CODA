@@ -245,6 +245,8 @@ extern "C" void app_main(void) {
   cfg.source_clk = UART_SCLK_DEFAULT;
   uart_driver_install(CODA_UART, 16384, 4096, 0, nullptr, 0);
   uart_param_config(CODA_UART, &cfg);
+  // Real board: with CONFIG_ESP_CONSOLE_NONE nothing else routes UART0 to its pins (QEMU does not care).
+  uart_set_pin(CODA_UART, 43, 44, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE);  // U0TXD, U0RXD
   g_model_buf = (uint8_t*)heap_caps_aligned_alloc(16, MODEL_CAPACITY, MALLOC_CAP_INTERNAL);
   for (;;) poll();
 }

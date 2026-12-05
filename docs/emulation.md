@@ -115,6 +115,8 @@ Read:
 | `qemu-esp32s3-espdl` (ESP-DL) | 1,273,471 B (incl. ESP-IDF; ESP-DL links every operator) | 38,496 B + 131,072 B upload buffer on the heap | heap 45,876-51,088 B | 361,500-371,925 (medians 362,025-365,200) |
 | Pico 2 build, for comparison | 206,432 B | 226,472 B | (not run) | (not run) |
 | Pico 2 W build (flashed) | 247,104 B (size of `firmware.bin`, env `pico2w_debug`) | - | see the real-board section | see the real-board section |
+| ESP32-S3 TFLM build (flashed) | 404,688 B (size of `firmware.bin`; the QEMU image plus one `uart_set_pin` call, Dec 6) | - | see `results/boards/esp32s3_summary.md` | - |
+| ESP32-S3 ESP-DL build (flashed) | 1,276,016 B (size of `firmware.bin`; same change) | - | see `results/boards/esp32s3_summary.md` | - |
 
 - Flash and static RAM come from the build (`size` for the Cortex-M33 ELF: text+data and data+bss;
   PlatformIO's report for the others). Static RAM includes the reserved 64 KB arena, the 128 KB

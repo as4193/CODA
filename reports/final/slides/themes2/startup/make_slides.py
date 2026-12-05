@@ -1073,7 +1073,7 @@ def build(static=False, out=None):
     tA = text(s.shapes, L + 0.35, 2.05, 5, 0.3, "SAME TOOL · THREE CHIPS", size=12, font=F_DEMI, color=INDIGO,
               spacing=2.5)
     chipsA = [cA, tA]
-    for i, (a, b) in enumerate([("Cortex-M33", "emulated"), ("ESP32-S3", "emulated"), ("Pico 2 W", "real board")]):
+    for i, (a, b) in enumerate([("Cortex-M33", "emulated"), ("ESP32-S3", "real + emulated" if "EspRealSame" in N else "emulated"), ("Pico 2 W", "real board")]):
         xx = L + 0.55 + i * 1.75
         chipsA += [chip_icon(s, xx + 0.25, 2.45, 0.8, "TFLite", size=10),
                    text(s.shapes, xx - 0.25, 3.3, 1.8, 0.4, [[(a, {"font": F_DEMI, "color": INK})],
@@ -1095,7 +1095,7 @@ def build(static=False, out=None):
     notes(s, "[APPROACH · slide 6 · 0:40]\n"
              "(Before clicking) First: does every chip need its own correction?\n"
              "CLICK 1 (three chips): I ran the real chip program on three chips with the same tool, Google's "
-             "TFLite: two emulated, one real Pico 2 W.\n"
+             "TFLite: one emulated, and two real boards.\n"
              f"CLICK 2 (big number): On each chip, all {N.s('HwArmSame')} scores are identical to the computer's "
              "rounded model, bit for bit.\n"
              "CLICK 3 (one chip, two tools): Now one chip, the ESP32-S3, with two tools: TFLite and Espressif's "
@@ -1111,10 +1111,11 @@ def build(static=False, out=None):
              f"Pico 2 build ({N.s('PicoObjects')} of {N.s('PicoObjects')} files). Scores depend only on whole-number "
              "math, which the emulator runs instruction by instruction. And the real Pico gives the same scores "
              "(slide 10).\n"
-             f"Q: And ESP-DL on the chip? On the emulated ESP32-S3 it equals Espressif's simulator in "
-             f"{N.s('HwEspDlSame')} of {N.s('HwEspDlSame')} scores.\n"
-             "Q: Why not the STM32 and ESP32-S3 boards from the proposal? They never arrived; only the Pico did. The "
-             "professor allowed emulation. The paper states this as a deviation.")
+             f"Q: And ESP-DL on the chip? On the real ESP32-S3, and on the emulated one, it equals Espressif's simulator "
+             f"in {N.s('HwEspDlSame')} of {N.s('HwEspDlSame')} scores, and its score shift is "
+             f"{N.s('RealShiftRatioMin')} to {N.s('RealShiftRatioMax')} times bigger than TFLite's on the same chip.\n"
+             "Q: Why not the STM32 board from the proposal? I did not get one; an emulated Cortex-M33 replaces it. "
+             "The Pico 2 W and the ESP32-S3 are real. The paper states this as a deviation.")
 
     # =========================================================== 7  APPROACH: CODA
     s = frame(prs, "Approach", "CODA: measure once, move the line", 7)
@@ -1336,12 +1337,14 @@ def build(static=False, out=None):
         ec = card(s, L, 5.72, 5.6, 0.95)
         et = text(s.shapes, L + 0.3, 5.72, 5.0, 0.95,
                   [[("ESP32-S3 · second real board", {"font": F_DEMI, "size": 15, "color": INK})],
-                   [(f"{N.s('EspRealSame')} / {N.s('EspRealTotal')} identical · {N.s('EspRealMs')} ms per check",
+                   [(f"{N.s('EspRealSame')} / {N.s('EspRealTotal')} identical · {N.s('EspRealMs')} ms TFLite · "
+                     f"{N.s('EspDlRealMs')} ms ESP-DL",
                      {"font": F_MED, "size": 14, "color": INK2})]], space=1, anchor=MSO_ANCHOR.MIDDLE)
         esp_click = [[ec, et]]
         esp_note = (f"CLICK 5 (second board): The same test on a second real board, an ESP32-S3: "
-                    f"{N.s('EspRealSame')} of {N.s('EspRealTotal')} scores identical, {N.s('EspRealMs')} "
-                    "milliseconds per check.\n")
+                    f"{N.s('EspRealSame')} of {N.s('EspRealTotal')} scores identical. One window takes {N.s('EspRealMs')} "
+                    f"milliseconds with TFLite and {N.s('EspDlRealMs')} with Espressif's tool: the faster tool is "
+                    "the one with the bigger score error.\n")
     anim(s, [[board, blab] + extra] + st_shapes + esp_click)
     m33 = hw.get("Cortex-M33 (QEMU), CMSIS-NN")
     notes(s, "[APPROACH · slide 10 · 0:35]\n"
@@ -1359,7 +1362,7 @@ def build(static=False, out=None):
              f"button, plug in the USB cable, copy the file. The probe run takes about {pk('PicoProbeSeconds')} "
              "seconds.\n"
              + esp_note +
-             "Q: Why only one real board? The ESP32-S3 and STM32 never arrived. The emulated chips cover them; the "
+             "Q: Why no STM32 board? I did not get one. An emulated chip covers it; the "
              f"emulated Cortex-M33 with the same code gives {m33[0]} identical scores and {m33[2]} KB of working "
              "memory.\n"
              "Q: Energy? Not measured. Future work.\n"
@@ -1567,7 +1570,7 @@ def build(static=False, out=None):
              f"when real windows exist. Standard 8-bit copying adds only +{N.s('Bint')}, which my proposal expected "
              "to break.\n"
              "IF ASKED (next steps): also keeping the catches when the line adapts under drift.\n"
-             "Q: What changed from your proposal? Only the Pico 2 W was a real board, the others were emulated; "
+             "Q: What changed from your proposal? The Pico 2 W and the ESP32-S3 are real boards, the STM32 was emulated; "
              "NASA data replaced SWaT; and 4-bit means 4-bit weights with 8-bit activations. The paper lists these "
              "deviations.\n"
              "Q: One-sentence take-away? Do not trust accuracy after shrinking a model: check the false alarms, and "

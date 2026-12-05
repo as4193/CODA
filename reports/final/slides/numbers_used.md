@@ -43,13 +43,15 @@ The text column is the first place the value appears, found automatically: for s
 | 4 | notes | …owance, and AUC cannot see it (0.819 against 0.818 on the computer). CODA holds on both models… | `\nQatAucHost` | 0.818 |
 | 4 | notes | …omputer). CODA holds on both models (at most 3.0% of probe picks over the limit), and with th… | `\nWfourCodaViolMax` | 3.0 |
 | 4 | notes | …19 times, to 2.2 points (95% interval 1.0 to 3.6), but 41% of runs and 15 of 28 machines stay… | `\nQatRecall` | 3.6 |
-| 6 | notes | …2 W. CLICK 2 (big number): On each chip, all 4500 scores are identical to the computer's round… | `\nPicoEmuSame` | 4500 |
-| 6 | notes | …2 W. CLICK 2 (big number): On each chip, all 4500 scores are identical to the computer's round… | `\nPicoEmuTotal` | 4500 |
-| 6 | notes | …2 W. CLICK 2 (big number): On each chip, all 4500 scores are identical to the computer's round… | `\nHwArmSame` | 4500 |
+| 6 | notes | …rds. CLICK 2 (big number): On each chip, all 4500 scores are identical to the computer's round… | `\nPicoEmuSame` | 4500 |
+| 6 | notes | …rds. CLICK 2 (big number): On each chip, all 4500 scores are identical to the computer's round… | `\nPicoEmuTotal` | 4500 |
+| 6 | notes | …rds. CLICK 2 (big number): On each chip, all 4500 scores are identical to the computer's round… | `\nHwArmSame` | 4500 |
 | 6 | slide + notes | …S3 ¦ TFLite (Google) ¦ ESP-DL (Espressif) ¦ 4–14× / bigger score error with Espressif's to… | `\nShiftRatioMin` | 4 |
 | 6 | slide + notes | …3 ¦ TFLite (Google) ¦ ESP-DL (Espressif) ¦ 4–14× / bigger score error with Espressif's tool… | `\nShiftRatioMax` | 14 |
 | 6 | notes | …x-M33 code is identical to the Pico 2 build (279 of 279 files). Scores depend only on whole-n… | `\nPicoObjects` | 279 |
-| 6 | notes | …ESP32-S3 it equals Espressif's simulator in 1500 of 1500 scores. Q: Why not the STM32 and ESP… | `\nHwEspDlSame` | 1500 |
+| 6 | notes | …ated one, it equals Espressif's simulator in 1500 of 1500 scores, and its score shift is 4 to… | `\nHwEspDlSame` | 1500 |
+| 6 | slide + notes | …S3 ¦ TFLite (Google) ¦ ESP-DL (Espressif) ¦ 4–14× / bigger score error with Espressif's to… | `\nRealShiftRatioMin` | 4 |
+| 6 | slide + notes | …3 ¦ TFLite (Google) ¦ ESP-DL (Espressif) ¦ 4–14× / bigger score error with Espressif's tool… | `\nRealShiftRatioMax` | 14 |
 | 7 | slide + notes | …7 / 14 ¦ τ ¦ Set τ once / on the computer ¦ 500 ¦ Send 500 probes / unlabeled windows ¦ Δ ¦… | `\nMMain` | 500 |
 | 7 | notes | …n the computer. On the scale: the line is at 100 kilos, and the chip's scale shows our 97-kil… | `\nHeroFarCopied` | 100 |
 | 7 | notes | …ine of slide 3, false alarms go from 100% to 1.5%. Q: Why 99%? It covers almost all errors; t… | `\nHeroFarCoda` | 1.5 |
@@ -87,8 +89,12 @@ The text column is the first place the value appears, found automatically: for s
 | 10 | notes | …nds back the scores. CLICK 2 (first number): 4500 of 4500 scores are identical to the computer… | `\nPicoSame` | 4500 |
 | 10 | notes | …nds back the scores. CLICK 2 (first number): 4500 of 4500 scores are identical to the computer… | `\nPicoTotal` | 4500 |
 | 10 | slide + notes | …er and the emulator ¦ 11.2 ms / per check at 150 MHz ¦ 14.9 KB / working memory · program 241… | `\nPicoMhz` | 150 |
-| 10 | slide + notes | …emulator ¦ 11.2 ms / per check at 150 MHz ¦ 14.9 KB / working memory · program 241 KB | `\nPicoArena` | 14.9 |
-| 10 | slide + notes | …150 MHz ¦ 14.9 KB / working memory · program 241 KB | `\nPicoFlash` | 241 |
+| 10 | slide + notes | …emulator ¦ 11.2 ms / per check at 150 MHz ¦ 14.9 KB / working memory · program 241 KB ¦ ESP32… | `\nPicoArena` | 14.9 |
+| 10 | slide + notes | …150 MHz ¦ 14.9 KB / working memory · program 241 KB ¦ ESP32-S3 · second real board / 4500 / 4… | `\nPicoFlash` | 241 |
+| 10 | notes | …nds back the scores. CLICK 2 (first number): 4500 of 4500 scores are identical to the computer… | `\nEspRealSame` | 4500 |
+| 10 | notes | …nds back the scores. CLICK 2 (first number): 4500 of 4500 scores are identical to the computer… | `\nEspRealTotal` | 4500 |
+| 10 | slide + notes | …second real board / 4500 / 4500 identical · 70.2 ms TFLite · 3.0 ms ESP-DL | `\nEspRealMs` | 70.2 |
+| 10 | slide + notes | …d / 4500 / 4500 identical · 70.2 ms TFLite · 3.0 ms ESP-DL | `\nEspDlRealMs` | 3.0 |
 | 10 | notes | …hed my program onto it; the laptop sends the 500 probe windows over USB and the board sends b… | `\nHwProbes` | 500 |
 | 10 | slide + notes | …berry Pi Pico 2 W / real board · Arm Cortex-M33 ¦ 4500 / 4500 / scores identical to the comp… | `\nPicoProbeSeconds` | 33 |
 | 10 | notes | …the real board gives the time. It runs about 1.11 clock cycles per emulated instruction. | `\nPicoCyclesPerInstr` | 1.11 |
