@@ -1,0 +1,25 @@
+name: tests
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  tests-and-demo:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      TF_NUM_INTRAOP_THREADS: "3"
+      TF_CPP_MIN_LOG_LEVEL: "2"
+      MPLBACKEND: Agg
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Setup (Python 3.11 + requirements.lock)
+        run: scripts/setup.sh
+      - name: Download SMD (checksum-verified)
+        run: scripts/get_smd.sh
+      - name: Unit tests
+        run: .venv/bin/python -m pytest -q tests
+      - name: End-to-end demo on one machine (copied threshold vs CODA)
+        run: scripts/demo.sh
