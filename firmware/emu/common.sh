@@ -12,7 +12,7 @@ KEEP_AWAKE=""; command -v caffeinate >/dev/null && KEEP_AWAKE="caffeinate -i"
 
 # Make sure models/ holds the same trained models as the score cache in results/ (see scripts/coda_models.py).
 prepare_models() {
-  "$PY" "$ROOT/scripts/coda_models.py" --machines $MACHINES --seed "$SEED" 2>/dev/null
+  "$PY" "$ROOT/scripts/coda_models.py" --machines $MACHINES --seed "$SEED"
 }
 
 # Wait until something listens on TCP port $1 (the emulator's serial port).

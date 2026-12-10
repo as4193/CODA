@@ -2,7 +2,7 @@
 # One command: build the CODA firmware for an emulated Cortex-M33 (the Pico 2's CPU core), boot it
 # in QEMU (machine mps2-an505), and run the probe experiment through the emulated UART.
 # Usage: firmware/emu/run_cortex_m33.sh        (about 40 min for 3 machines x 3 variants x 500 probes)
-#        MACHINES=machine-1-1 VARIANTS=int8-pc M=50 firmware/emu/run_cortex_m33.sh   (quick check)
+#        MACHINES=machine-1-1 VARIANTS=int8-pc M=100 firmware/emu/run_cortex_m33.sh   (quick check)
 # Needs: brew install qemu; firmware/setup.sh done once (compiler + TFLM tree). Details: firmware/README.md
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"

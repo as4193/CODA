@@ -20,12 +20,26 @@ Real ESP32-S3 board, one command (flash both firmwares, run, compare with host a
 Emulated boards (no hardware): `emu/` runs this same code inside instruction-level emulators
 (QEMU Cortex-M33 for the Pico 2's core, Espressif QEMU for the ESP32-S3, plus ESP-DL). One command
 per target: `emu/run_cortex_m33.sh`, `emu/run_esp32s3.sh`, `emu/run_espdl.sh`
-(quick check: `MACHINES=machine-1-1 VARIANTS=int8-pc M=50 firmware/emu/run_cortex_m33.sh`).
-Each prints how many on-chip scores are bit-identical to the host reference.
+(quick check: `MACHINES=machine-1-1 VARIANTS=int8-pc M=100 firmware/emu/run_cortex_m33.sh`, about a minute once set up).
+Each prints how many on-chip scores are bit-identical to the host reference
+(expected: `bit-identical to host TFLite: 100/100`). With fewer than 99 probes the CODA correction
+q_hat is printed as `inf` by design (δ = 1% needs at least 99 probes); the identity line is the check.
+
+Prerequisites for the emulators (macOS on Apple Silicon; the scripts download the Darwin build of
+Espressif's QEMU):
+1. `make setup` and `scripts/get_smd.sh` in the repository root (Python environment and dataset);
+2. `brew install qemu` (Cortex-M33 only);
+3. `firmware/setup.sh rp2350 esp32` (toolchains and builds; 30-60 minutes and several GB the first
+   time; if a download times out, just run it again).
+
+How timing works in the emulators: they count executed instructions, not time. The ESP32-S3 firmware
+calibrates its cycle counter against the emulated clock (command `CAL`) and converts counts to
+instructions; the Cortex-M33 runs under QEMU `-icount`. Real latency comes only from the real boards.
 
 ## Build and flash
 ```sh
-firmware/setup.sh            # once: PlatformIO venv, TFLM tree, builds all boards (~10 min first time)
+firmware/setup.sh            # once: PlatformIO venv, TFLM tree, builds all boards (30-60 min first time;
+                             # rerun if a download times out; boards: firmware/setup.sh rp2350 esp32)
 firmware/flash.sh f446re     # or h743zi | pico2 | esp32s3
 ```
 All tools are pinned: PlatformIO 6.2.0; `platformio/ststm32@20.0.0`;

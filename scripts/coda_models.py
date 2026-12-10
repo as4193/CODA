@@ -102,6 +102,9 @@ def _main():
                     help="TF intra-op thread counts to try, in order (0 = TensorFlow default)")
     ap.add_argument("--build-one", metavar="THREADS", type=int, help=argparse.SUPPRESS)
     a = ap.parse_args()
+    from coda import data as _data
+    if not (_data.SMD_DIR / "train").is_dir():
+        raise SystemExit(f"SMD dataset not found at {_data.SMD_DIR}: run scripts/get_smd.sh first")
     if a.build_one is not None:  # child: one machine, one thread setting, always retrain
         import tensorflow as tf
         if a.build_one:

@@ -2,7 +2,7 @@
 # Stretch goal, one command: run Espressif's ESP-DL runtime with the .espdl model exported by esp-ppq
 # on the emulated ESP32-S3 and compare its scores with esp-ppq's simulator (the "espdl-s3" scores).
 # Usage: firmware/emu/run_espdl.sh             (about 15 min for 3 machines x 500 probes, after the exports)
-#        MACHINES=machine-1-1 M=50 firmware/emu/run_espdl.sh
+#        MACHINES=machine-1-1 M=100 firmware/emu/run_espdl.sh
 # Needs: firmware/setup.sh done once; .venv with esp-ppq (requirements.txt). Details: firmware/README.md
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"

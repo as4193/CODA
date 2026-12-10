@@ -3,7 +3,7 @@
 # ESP-NN with its ESP32-S3 assembly kernels) in Espressif's QEMU and run the probe experiment
 # through the emulated UART0.
 # Usage: firmware/emu/run_esp32s3.sh           (about 30 min for 3 machines x 3 variants x 500 probes)
-#        MACHINES=machine-1-1 VARIANTS=int8-pc M=50 firmware/emu/run_esp32s3.sh   (quick check)
+#        MACHINES=machine-1-1 VARIANTS=int8-pc M=100 firmware/emu/run_esp32s3.sh   (quick check)
 # Needs: firmware/setup.sh done once; Espressif QEMU (downloaded here on first use). Details: firmware/README.md
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"

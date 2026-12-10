@@ -30,7 +30,7 @@ url=""; out=""
 while [ $# -gt 0 ]; do
   case "$1" in -O) out="$2"; shift 2;; -*) shift;; *) url="$1"; shift;; esac
 done
-exec curl -fsSL "$url" -o "${out:-$(basename "$url")}"
+exec curl -fsSL --retry 5 --retry-delay 5 --connect-timeout 30 "$url" -o "${out:-$(basename "$url")}"
 EOF
 chmod +x "$SHIM/wget"
 
